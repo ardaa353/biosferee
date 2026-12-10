@@ -36,7 +36,7 @@ function Protected() {
     );
   return user ? <AppShell /> : <Navigate to="/giris" replace />;
 }
-function HomeRedirect() {
+function AuthLandingRedirect() {
   const { user, loading } = useAuth();
   if (loading) return <StartupScreen />;
   return <Navigate to={user ? "/akis" : "/giris"} replace />;
@@ -73,6 +73,53 @@ function NotFound() {
     </main>
   );
 }
+function AppRoutes() {
+  const { pathname } = useLocation();
+
+  // Normalize repeated leading slashes before route matching (e.g. //kesfet).
+  if (pathname.startsWith("//")) {
+    return <Navigate to={`/${pathname.replace(/^\/+/, "")}`} replace />;
+  }
+
+  return (
+    <Suspense fallback={<StartupScreen />}>
+      <Routes>
+        {/* The old /kesfet destination is disabled: always go to the authenticated home or login. */}
+        <Route path="/" element={<AuthLandingRedirect />} />
+        <Route path="/kesfet" element={<AuthLandingRedirect />} />
+        <Route path="/kesfet/*" element={<AuthLandingRedirect />} />
+        <Route path="/giris" element={<LoginRedirect />} />
+        <Route path="/kayit" element={<RegisterPage />} />
+
+        <Route element={<PublicPostShell />}>
+          <Route path="/gonderi/:id" element={<PostDetailPage />} />
+        </Route>
+        {/* Giriş yapmış kullanıcıların görebileceği sayfalar (Protected) */}
+        <Route element={<Protected />}>
+          <Route path="/akis" element={<FeedPage />} />
+          <Route path="/paylas" element={<CreatePostPage />} />
+          <Route path="/gonderi/:id/duzenle" element={<EditPostPage />} />
+
+          <Route path="/bilinmeyenler" element={<UnknownPage />} />
+          <Route path="/arama" element={<SearchPage />} />
+          <Route path="/harita" element={<MapPage />} />
+          <Route path="/sistematik" element={<TaxonomyPage />} />
+          <Route path="/profil/:username" element={<ProfilePage />} />
+
+          {/* Ayarlar sayfası rotası */}
+          <Route path="/ayarlar" element={<SettingsPage />} />
+
+          {/* YENİ: Hem /admin hem de /yonetim adresleri aynı sayfayı (AdminPage) açacak */}
+          <Route path="/admin" element={<AdminPage />} />
+          <Route path="/yonetim" element={<AdminPage />} />
+        </Route>
+
+        {/* Eşleşmeyen tüm adresler için 404 sayfası */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
+  );
+}
 export default function App() {
   const locale = useLocale();
   const { pathname } = useLocation();
@@ -89,48 +136,9 @@ export default function App() {
       document.title = trText("BioSfere — Canlı Gözlem Ağı");
   }, [locale, pathname]);
 
-  // Normalize URLs with repeated leading slashes, e.g. //kesfet -> /kesfet.
-  if (pathname.startsWith("//")) {
-    return <Navigate to={`/${pathname.replace(/^\/+/, "")}`} replace />;
-  }
-
   return (
     <AuthProvider>
-      <Suspense fallback={<StartupScreen />}>
-        <Routes>
-          <Route path="/" element={<HomeRedirect />} />
-          <Route path="/kesfet" element={<HomeRedirect />} />
-          <Route path="/kesfet/*" element={<HomeRedirect />} />
-          <Route path="/giris" element={<LoginRedirect />} />
-          <Route path="/kayit" element={<RegisterPage />} />
-
-          <Route element={<PublicPostShell />}>
-            <Route path="/gonderi/:id" element={<PostDetailPage />} />
-          </Route>
-          {/* Giriş yapmış kullanıcıların görebileceği sayfalar (Protected) */}
-          <Route element={<Protected />}>
-            <Route path="/akis" element={<FeedPage />} />
-            <Route path="/paylas" element={<CreatePostPage />} />
-            <Route path="/gonderi/:id/duzenle" element={<EditPostPage />} />
-
-            <Route path="/bilinmeyenler" element={<UnknownPage />} />
-            <Route path="/arama" element={<SearchPage />} />
-            <Route path="/harita" element={<MapPage />} />
-            <Route path="/sistematik" element={<TaxonomyPage />} />
-            <Route path="/profil/:username" element={<ProfilePage />} />
-
-            {/* Ayarlar sayfası rotası */}
-            <Route path="/ayarlar" element={<SettingsPage />} />
-
-            {/* YENİ: Hem /admin hem de /yonetim adresleri aynı sayfayı (AdminPage) açacak */}
-            <Route path="/admin" element={<AdminPage />} />
-            <Route path="/yonetim" element={<AdminPage />} />
-          </Route>
-
-          {/* Eşleşmeyen tüm adresler için 404 sayfası */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </Suspense>
+      <AppRoutes />
     </AuthProvider>
   );
 }
