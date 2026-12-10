@@ -41,6 +41,15 @@ function HomeRedirect() {
   if (loading) return <StartupScreen />;
   return <Navigate to={user ? "/akis" : "/giris"} replace />;
 }
+function LoginRedirect() {
+  const { user, loading } = useAuth();
+
+  if (loading) return <StartupScreen />;
+
+  return user
+    ? <Navigate to="/akis" replace />
+    : <LoginPage />;
+}
 function NotFound() {
   return (
     <main className="grid min-h-dvh place-items-center p-6 text-center">
@@ -83,8 +92,8 @@ export default function App() {
     <AuthProvider>
       <Suspense fallback={<StartupScreen />}>
         <Routes>
-          <Route path="/" element={<HomeRedirect />} />
-          <Route path="/giris" element={<LoginPage />} />
+          <Route path="/kesfet" element={<HomeRedirect />} />
+          <Route path="/giris" element={<LoginRedirect />} />
           <Route path="/kayit" element={<RegisterPage />} />
 
           <Route element={<PublicPostShell />}>
