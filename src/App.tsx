@@ -38,11 +38,22 @@ function Protected() {
 }
 function HomeRedirect() {
   const { user, loading } = useAuth();
+
   if (loading) return <StartupScreen />;
+
   return <Navigate to={user ? "/akis" : "/giris"} replace />;
 }
 function LoginRedirect() {
   const { user, loading } = useAuth();
+function RegisterRedirect() {
+  const { user, loading } = useAuth();
+
+  if (loading) return <StartupScreen />;
+
+  return user
+    ? <Navigate to="/akis" replace />
+    : <RegisterPage />;
+}
 
   if (loading) return <StartupScreen />;
 
@@ -92,9 +103,11 @@ export default function App() {
     <AuthProvider>
       <Suspense fallback={<StartupScreen />}>
         <Routes>
+          <Route path="/" element={<HomeRedirect />} />
           <Route path="/kesfet" element={<HomeRedirect />} />
+          <Route path="/kesfet/*" element={<HomeRedirect />} />
           <Route path="/giris" element={<LoginRedirect />} />
-          <Route path="/kayit" element={<RegisterPage />} />
+          <Route path="/kayit" element={<RegisterRedirect />} />
 
           <Route element={<PublicPostShell />}>
             <Route path="/gonderi/:id" element={<PostDetailPage />} />
