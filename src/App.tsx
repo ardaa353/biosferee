@@ -88,11 +88,19 @@ export default function App() {
     if (["/", "/giris", "/kayit"].includes(pathname))
       document.title = trText("BioSfere — Canlı Gözlem Ağı");
   }, [locale, pathname]);
+
+  // Normalize URLs with repeated leading slashes, e.g. //kesfet -> /kesfet.
+  if (pathname.startsWith("//")) {
+    return <Navigate to={`/${pathname.replace(/^\/+/, "")}`} replace />;
+  }
+
   return (
     <AuthProvider>
       <Suspense fallback={<StartupScreen />}>
         <Routes>
+          <Route path="/" element={<HomeRedirect />} />
           <Route path="/kesfet" element={<HomeRedirect />} />
+          <Route path="/kesfet/*" element={<HomeRedirect />} />
           <Route path="/giris" element={<LoginRedirect />} />
           <Route path="/kayit" element={<RegisterPage />} />
 
