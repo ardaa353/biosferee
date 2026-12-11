@@ -1,3 +1,5 @@
+import { prepareSpeciesInsights } from "./lib/speciesInsightStore";
+import { defaultInsightSettings } from "../contracts/speciesInsights";
 import type { Hono } from 'hono';
 import type { HttpBindings } from '@hono/node-server';
 import { bodyLimit } from 'hono/body-limit';
@@ -17,7 +19,7 @@ const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('h
 const ident = (value: string) => { if (!/^[A-Za-z0-9_]+$/.test(value)) throw new Error('Geçersiz tablo veya sütun adı.'); return '`' + value + '`'; };
 const scalar = z.union([z.string(), z.number().finite(), z.boolean(), z.null(), z.record(z.string(), z.unknown()), z.array(z.unknown())]);
 const manifestSchema = z.object({
-  format: z.literal('biosfere-full-backup'), version: z.literal(1), exportedAt: z.string(),
+  format: z.literal('biosfere-full-backup'), version: z.literal(1), exportedAt: z.string(), binaryEncoding: z.literal('base64').optional(),
   tables: z.array(z.object({name: z.string(), columns: z.array(z.object({name: z.string(), type: z.string()})), rows: z.array(z.record(z.string(), scalar))})).max(100),
   media: z.array(z.object({url: z.string().url(), path: z.string().regex(/^media\/[0-9]+$/), sha256: z.string().length(64), type: z.enum(['image', 'video'])})),
 });
@@ -60,16 +62,17 @@ export function registerFullBackup(app: Hono<{Bindings: HttpBindings}>) {
   });
   app.get('/api/full-backup/export', async c => {
     await prepareWorkspaces();
+    await prepareSpeciesInsights();
     const pool = createPool({...mysqlOptions(process.env.DATABASE_URL!, process.env.DATABASE_CA_CERT), dateStrings: true, supportBigNumbers: true, bigNumberStrings: true});
     const connection = await pool.getConnection();
     try {
       const tables = await schema(connection);
       await connection.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
       await connection.beginTransaction();
-      const manifest: Manifest = {format: 'biosfere-full-backup', version: 1, exportedAt: new Date().toISOString(), tables: [], media: []};
+      const manifest: Manifest = {format: 'biosfere-full-backup', version: 1, exportedAt: new Date().toISOString(), binaryEncoding: 'base64', tables: [], media: []};
       for (const table of tables) {
         const [rows] = await connection.query<RowDataPacket[]>('SELECT * FROM ' + ident(table.name));
-        manifest.tables.push({...table, rows});
+        manifest.tables.push({...table, rows: rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, Buffer.isBuffer(value) ? value.toString('base64') : value])))});
       }
       await connection.commit();
       const urls = new Set<string>();
@@ -125,10 +128,17 @@ export function registerFullBackup(app: Hono<{Bindings: HttpBindings}>) {
         blobs.set(media.path, blob);
       }
       await prepareWorkspaces();
+    await prepareSpeciesInsights();
       const pool = createPool({...mysqlOptions(process.env.DATABASE_URL!, process.env.DATABASE_CA_CERT), dateStrings: true});
       const connection = await pool.getConnection();
       try {
-        compareSchema(await schema(connection), manifest.tables);
+        const actual = await schema(connection);
+        // Older backups predate these optional tables. Restore them empty,
+        // with default settings, instead of carrying over data from this site.
+        for (const table of actual.filter(table => ['species_insight_settings', 'post_species_insights'].includes(table.name))) {
+          if (!manifest.tables.some(saved => saved.name === table.name)) manifest.tables.push({...table, rows: table.name === 'species_insight_settings' ? [{id: 1, settings: defaultInsightSettings, budget_day: '', requests_used: 0, cooldown_until: '2000-01-01 00:00:00'}] : []});
+        }
+        compareSchema(actual, manifest.tables);
         const replacements = new Map<string, string>();
         const restoreId = randomUUID();
         for (const [index, media] of manifest.media.entries()) {
@@ -147,7 +157,7 @@ export function registerFullBackup(app: Hono<{Bindings: HttpBindings}>) {
           for (const table of manifest.tables) for (const source of table.rows) {
             const row = replaceUrls(source, replacements) as Record<string, unknown>;
             const columns = table.columns.filter(column => Object.hasOwn(row, column.name));
-            const values = columns.map(column => { const value = row[column.name]; if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value; if (typeof value === 'object') return JSON.stringify(value); throw new Error('Geçersiz sütun değeri.'); });
+            const values = columns.map(column => { const value = row[column.name]; if (/^(varbinary|binary|tinyblob|blob|mediumblob|longblob)/i.test(column.type) && manifest.binaryEncoding === 'base64' && typeof value === 'string') { const bytes = Buffer.from(value, 'base64'); if (bytes.toString('base64') !== value) throw new Error('Geçersiz ikili veri.'); return bytes; } if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value; if (typeof value === 'object') return JSON.stringify(value); throw new Error('Geçersiz sütun değeri.'); });
             await connection.execute('INSERT INTO ' + ident(table.name) + ' (' + columns.map(column => ident(column.name)).join(',') + ') VALUES (' + columns.map(() => '?').join(',') + ')', values);
           }
           await connection.commit();

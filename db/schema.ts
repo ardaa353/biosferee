@@ -11,6 +11,7 @@ import {
   index,
   uniqueIndex,
   json,
+  customType,
 } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
@@ -217,3 +218,23 @@ export const workspaces = mysqlTable("workspaces", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, t => ({ ownerIdx: index("workspace_owner_idx").on(t.ownerId) }));
+
+const insightBinary = customType<{data: Buffer; driverData: Buffer}>({dataType: () => "varbinary(8192)"});
+
+// Compressed, permanent records belong to individual posts.
+export const speciesInsightSettings = mysqlTable("species_insight_settings", {
+  id: int("id").primaryKey(),
+  settings: json("settings").$type<import("../contracts/speciesInsights").InsightSettings>().notNull(),
+  budgetDay: varchar("budget_day", {length: 10}).notNull(),
+  requestsUsed: int("requests_used").notNull().default(0),
+  cooldownUntil: timestamp("cooldown_until").notNull(),
+});
+export const postSpeciesInsights = mysqlTable("post_species_insights", {
+  postId: bigint("post_id", {mode: "number", unsigned: true}).primaryKey().references(() => posts.id, {onDelete: "cascade"}),
+  cacheKey: varchar("cache_key", {length: 64}).notNull(),
+  payload: insightBinary("payload"),
+  revision: varchar("revision", {length: 36}).notNull(),
+  retryAfter: timestamp("retry_after").notNull(),
+  leaseUntil: timestamp("lease_until").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, t => ({taxonIdx: index("insight_taxon_idx").on(t.cacheKey)}));

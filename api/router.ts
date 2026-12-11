@@ -1,3 +1,4 @@
+import { speciesInsightsRouter } from "./speciesInsightsRouter";
 import { workspaceRouter } from "./workspaceRouter";
 import { datasetRouter } from "./datasetRouter";
 import { createRouter, publicQuery } from "./middleware";
@@ -8,6 +9,7 @@ export const appRouter = createRouter({
   biosfere: biosfereRouter,
   dataset: datasetRouter,
   workspaces: workspaceRouter,
+  speciesInsights: speciesInsightsRouter,
 });
 
 export type AppRouter = typeof appRouter;

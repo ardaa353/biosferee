@@ -1,3 +1,4 @@
+import { packInsights, prepareSpeciesInsights, unpackInsights } from "./lib/speciesInsightStore";
 import { isRestoring, trackActivity } from "./lib/maintenance";
 import {isVideoUrl} from "../contracts/media";
 import { randomUUID, createHash } from "node:crypto";
@@ -6,7 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { createRouter, authedQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { posts, users, postImages, likes, collaborators, suggestions, reports, importedObservationData, datasetImportJobs, datasetImportEntries, cloudImageDeletions } from "../db/schema";
+import { posts, users, postImages, likes, collaborators, suggestions, reports, importedObservationData, datasetImportJobs, datasetImportEntries, cloudImageDeletions, postSpeciesInsights } from "../db/schema";
 import { DATASET_FORMAT, DATASET_VERSION, portablePostSchema } from "../contracts/dataset";
 import { cloudAssetUrl, cloudPublicId, cloudResourceType, cloudName, cloudinaryConfigured, deleteExistingBackup, deletedCloudImageUrls, probeCloudinary, requireCloudinary, signedImageUpload } from "./lib/cloudImages";
 import { prepareImageCleanup, queueCloudImages, kickCloudImageCleanup } from "./lib/imageCleanup";
@@ -25,6 +26,7 @@ export async function prepareDatasetSchema() {
     await db.execute(sql.raw("CREATE TABLE IF NOT EXISTS dataset_import_entries (id varchar(64) PRIMARY KEY, job_id varchar(36) NOT NULL, source_id varchar(128) NOT NULL, post_id bigint unsigned NULL, `record` JSON NOT NULL, public_ids JSON NOT NULL, created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX dataset_entry_job_idx(job_id)) ENGINE=InnoDB"));
     await db.execute(sql.raw("CREATE TABLE IF NOT EXISTS imported_observation_data (post_id bigint unsigned PRIMARY KEY, source JSON NOT NULL) ENGINE=InnoDB"));
     await prepareImageCleanup();
+    await prepareSpeciesInsights();
   })().catch(error => { schemaReady = undefined; throw error; });
   await schemaReady;
 }
@@ -70,12 +72,13 @@ export const datasetRouter = createRouter({
   export: owner.query(async () => {
     await prepareDatasetSchema();
     return getDb().transaction(async tx => {
-      const [records, images, accounts, votes, partners, identifications, flags, imported] = await Promise.all([
+      const [records, images, accounts, votes, partners, identifications, flags, imported, insights] = await Promise.all([
         tx.select().from(posts).orderBy(posts.id), tx.select().from(postImages).orderBy(postImages.sortOrder, postImages.id),
         tx.select({id: users.id, username: users.username, firstName: users.firstName, lastName: users.lastName, bio: users.bio, role: users.role}).from(users),
-        tx.select().from(likes), tx.select().from(collaborators), tx.select().from(suggestions), tx.select().from(reports), tx.select().from(importedObservationData),
+        tx.select().from(likes), tx.select().from(collaborators), tx.select().from(suggestions), tx.select().from(reports), tx.select().from(importedObservationData), tx.select().from(postSpeciesInsights),
       ]);
       const accountMap = new Map(accounts.map(user => [user.id, user]));
+      const insightMap = new Map(insights.map(row => [row.postId, {cacheKey: row.cacheKey, data: unpackInsights(row.payload)}]));
       const sourceMap = new Map(imported.map(row => [row.postId, row.source]));
       const group = <T,>(items: T[], key: (value: T) => number) => {
         const result = new Map<number, T[]>();
@@ -95,6 +98,7 @@ export const datasetRouter = createRouter({
             family: post.family || "", genus: post.genus || "", species: post.species || "", commonName: post.commonName || "",
             author: author ? {username: author.username, firstName: author.firstName, lastName: author.lastName, system: false} : {username: "", firstName: "BioSfere", lastName: "", system: true},
             images: (imageMap.get(id) || []).map(image => ({url: image.fileKey, id: image.id})),
+            speciesInsights: insightMap.get(id),
             metadata: {
               ...sourceMap.get(id),
               collaborators: (partnerMap.get(id) || []).map(row => accountMap.get(row.userId)?.username).filter(Boolean),
@@ -155,6 +159,7 @@ export const datasetRouter = createRouter({
         ...(r.createdAt ? {createdAt: new Date(r.createdAt)} : {}), ...(r.updatedAt ? {updatedAt: new Date(r.updatedAt)} : {}),
       }).$returningId();
       for (let start = 0; start < input.images.length; start += 100) await tx.insert(postImages).values(input.images.slice(start, start + 100).map((fileKey, i) => ({postId: id, fileKey, sortOrder: start + i})));
+      if (r.speciesInsights) await tx.insert(postSpeciesInsights).values({postId: id, cacheKey: r.speciesInsights.cacheKey, payload: packInsights(r.speciesInsights.data), revision: randomUUID(), retryAfter: new Date("2000-01-01T00:00:00Z"), leaseUntil: new Date("2000-01-01T00:00:00Z"), updatedAt: new Date()});
       await tx.insert(importedObservationData).values({postId: id, source: {...r.metadata, sourceAuthor: r.author || null, sourceArchiveId: job.archiveId, sourceRecordId: r.id}});
       await tx.update(datasetImportEntries).set({postId: id}).where(eq(datasetImportEntries.id, entry.id));
       await tx.update(datasetImportJobs).set({updatedAt: new Date()}).where(eq(datasetImportJobs.id, job.id));

@@ -1,7 +1,7 @@
 import CommonName from "@/components/CommonName";
 import { t as trText } from "@/lib/i18n";
 import TranslatedContent from "@/components/TranslatedContent";
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { Check, GitCompareArrows } from "lucide-react";
 import { trpc } from "@/providers/trpc";
@@ -17,6 +17,8 @@ import {
   inputClass,
   QueryError,
 } from "@/components/BioUI";
+const SpeciesInsights = lazy(() => import("@/components/SpeciesInsights"));
+
 export default function PostDetailPage() {
   const { id } = useParams();
   const postId = Number(id);
@@ -67,6 +69,7 @@ export default function PostDetailPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PostCard post={post.data} priority />
+      <Suspense fallback={<div className="mt-8 h-40 animate-pulse rounded-2xl bg-[#edf2e7]" aria-label="Tür bilgileri yükleniyor" />}><SpeciesInsights key={postId} postId={postId} authorId={post.data.authorId} /></Suspense>
       {isUnknown && (
         <section className="mt-8">
           <div className="flex flex-col justify-between gap-4 border-b border-[#09352e]/15 pb-5 sm:flex-row sm:items-center">

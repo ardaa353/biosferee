@@ -1,3 +1,4 @@
+import SpeciesInsightSettings from "./SpeciesInsightSettings";
 import { useEffect, useState } from 'react';
 import { buttonClass, secondaryButton } from './BioUI';
 export default function FullBackupPanel() {
@@ -35,12 +36,12 @@ export default function FullBackupPanel() {
     } catch (error) {setMessage(error instanceof Error ? error.message : 'Geri yüklenemedi.');}
     finally {setBusy(false);}
   }
-  return <section id="full-site-backup" className="my-6 space-y-4 rounded-xl border border-[#09352e]/20 bg-white p-5">
+  return <><SpeciesInsightSettings/><section id="full-site-backup" className="my-6 space-y-4 rounded-xl border border-[#09352e]/20 bg-white p-5">
     <h2 className="font-serif text-2xl">Tam site yedeği</h2>
-    <p className="text-sm">Hesaplar, parola özetleri, oturumlar, gönderiler, profil fotoğrafları, görseller, videolar, çalışma alanları ve mevcut veritabanındaki bütün tablolar birlikte indirilir. Bu dosya özel hesap bilgileri içerir; güvenli saklayın.</p>
+    <p className="text-sm">Hesaplar, parola özetleri, oturumlar, gönderiler, profil fotoğrafları, görseller, videolar, çalışma alanları, gönderiye özel sıkıştırılmış tür verileri, gönderilerdeki tür bilgisi düzenlemeleri, grafik ayarları ve mevcut veritabanındaki bütün tablolar birlikte indirilir. Bu dosya özel hesap bilgileri içerir; güvenli saklayın.</p>
     <p className="text-sm">Geri yükleme aynı tablo yapısına sahip kurulumda tüm kayıtları yedekteki hâline döndürür. Medyalar yeniden yüklenir. Sunucu ortam anahtarları yedek dosyasına dahil değildir. Bu sürüm en fazla 256 MiB veri ve medya destekler; sınır aşılırsa eksik yedek üretmez.</p>
     <button disabled={busy} className={buttonClass} onClick={() => void download()}>Tüm verileri ve medyayı indir</button>
     <div className="space-y-3 border-t pt-4"><label className="block text-sm font-semibold">Tam yedekten geri yükle<input disabled={busy} type="file" accept=".zip,application/zip" className="mt-2 block w-full text-sm" onChange={event => setFile(event.target.files?.[0])} /></label><p className="break-words text-sm">{file?.name}</p><button className={secondaryButton} disabled={busy || !file} onClick={() => void restore()}>Seçilen yedeği geri yükle</button></div>
     {message && <p role="status" className="break-words text-sm">{message}</p>}
-  </section>;
+  </section></>;
 }

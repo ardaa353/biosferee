@@ -1,3 +1,4 @@
+import { storedInsightsSchema } from "./speciesInsights";
 import { z } from "zod";
 
 export const DATASET_FORMAT = "biosfere-dataset";
@@ -15,6 +16,7 @@ export const portablePostSchema = z.object({
   updatedAt: z.string().refine(value => Number.isFinite(Date.parse(value)), "Geçersiz değişiklik tarihi").optional(),
   images: z.array(z.string().min(1).max(512)),
   author: z.object({ username: text(80), firstName: text(100), lastName: text(100), system: z.boolean().default(false) }).optional(),
+  speciesInsights: z.object({cacheKey: z.string().regex(/^[a-f0-9]{64}$/), data: storedInsightsSchema}).optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
 }).superRefine((post, ctx) => {
   if (post.status !== "removed" && !post.images.length) ctx.addIssue({code: "custom", path: ["images"], message: "Gönderinin fotoğrafı eksik."});
