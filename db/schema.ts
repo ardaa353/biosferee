@@ -206,3 +206,14 @@ export const textTranslations = mysqlTable("text_translations", {
   provider: varchar("provider", { length: 40 }).notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+
+export const workspaces = mysqlTable("workspaces", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  ownerId: bigint("owner_id", { mode: "number", unsigned: true }).notNull(),
+  title: varchar("title", { length: 160 }).notNull(),
+  description: text("description").notNull(),
+  items: json("items").$type<{postId: number; group: string; note: string}[]>().notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, t => ({ ownerIdx: index("workspace_owner_idx").on(t.ownerId) }));
