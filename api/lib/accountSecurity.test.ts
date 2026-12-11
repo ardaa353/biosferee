@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import { log } from "./logger";
 import { getTableName, type SQL } from "drizzle-orm";
 import { MySqlDialect } from "drizzle-orm/mysql-core";
 import type { User } from "../../db/schema";
@@ -28,22 +30,62 @@ const state = vi.hoisted(() => ({
     where?: unknown;
   }[],
   limitRow: { count: 0, expiresAt: new Date(Date.now() + 3600000) },
+  trackLimits: false,
+  trackedLimits: {} as Record<string, { count: number; expiresAt: Date }>,
 }));
 vi.mock("../queries/connection", async () => {
   const { getTableName } = await import("drizzle-orm");
+  const { MySqlDialect } = await import("drizzle-orm/mysql-core");
+  const dialect = new MySqlDialect();
   type Operation = (typeof state.operations)[number];
+  function apply(operation: Operation) {
+    if (!state.trackLimits || operation.table !== "account_security_limits")
+      return;
+    if (operation.kind === "insert") {
+      const value = operation.value!;
+      const key = value.key as string;
+      state.trackedLimits[key] ||= {
+        count: value.count as number,
+        expiresAt: value.expiresAt as Date,
+      };
+    } else if (operation.kind === "update") {
+      const query = dialect.sqlToQuery(operation.where as SQL);
+      const key = query.params[0] as string;
+      const row = state.trackedLimits[key];
+      if (!row) return;
+      if (
+        query.params.length > 1 &&
+        query.params[1] !==
+          row.expiresAt.toISOString().slice(0, -1).replace("T", " ")
+      )
+        return;
+      const value = operation.value!;
+      row.count =
+        typeof value.count === "number"
+          ? value.count
+          : Math.max(0, row.count - 1);
+      if (value.expiresAt) row.expiresAt = value.expiresAt as Date;
+    }
+  }
   function makeDb(pending?: Operation[]) {
-    const record = (op: Operation) => (pending || state.operations).push(op);
+    const record = (op: Operation) => {
+      (pending || state.operations).push(op);
+      if (!pending) apply(op);
+    };
     const db = {
       execute: vi.fn(),
       select: () => {
         let table = "";
+        let filter: unknown;
         const q = {
           from: (value: Parameters<typeof getTableName>[0]) => {
             table = getTableName(value);
             return q;
           },
-          where: () => q,
+          where: (value: unknown) => {
+            filter = value;
+            return q;
+          },
           limit: () => q,
           for: () => q,
           then: (
@@ -52,7 +94,22 @@ vi.mock("../queries/connection", async () => {
           ) =>
             Promise.resolve(
               table === "account_security_limits"
-                ? [state.limitRow]
+                ? [
+                    (() => {
+                      if (!state.trackLimits) return state.limitRow;
+                      const key = dialect.sqlToQuery(filter as SQL)
+                        .params[0] as string;
+                      const inserted = pending?.find(
+                        (op) =>
+                          op.kind === "insert" &&
+                          op.table === table &&
+                          op.value?.key === key,
+                      )?.value;
+                      return (
+                        state.trackedLimits[key] || inserted || state.limitRow
+                      );
+                    })(),
+                  ]
                 : state.rows.shift() || [],
             ).then(resolve, reject),
         };
@@ -85,6 +142,7 @@ vi.mock("../queries/connection", async () => {
         const operations: Operation[] = [];
         const value = await fn(makeDb(operations));
         state.operations.push(...operations);
+        operations.forEach(apply);
         return value;
       },
     };
@@ -92,6 +150,7 @@ vi.mock("../queries/connection", async () => {
   }
   return { getDb: () => makeDb() };
 });
+vi.mock("./logger", () => ({ log: { warn: vi.fn() } }));
 vi.mock("./accountEmail", () => ({
   accountEmailConfig: vi.fn(),
   sendAccountEmail: vi.fn(),
@@ -130,6 +189,8 @@ beforeEach(() => {
   );
   state.rows = [];
   state.operations = [];
+  state.trackLimits = false;
+  state.trackedLimits = {};
   state.limitRow = { count: 0, expiresAt: new Date(Date.now() + 3600000) };
   vi.clearAllMocks();
   vi.mocked(sendAccountEmail).mockResolvedValue(undefined);
@@ -139,6 +200,10 @@ beforeEach(() => {
     name: "BioSfere",
     siteUrl: "https://example.com",
   });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 describe("account recovery and verified changes", () => {
   it("binds proofs to their challenge and preserves leading zero codes", () => {
@@ -354,5 +419,133 @@ describe("account recovery and verified changes", () => {
     expect(hash).toMatch(/^[a-f0-9]{32}:[a-f0-9]{128}$/);
     expect(await verifyPassword("original-password", hash)).toBe(true);
     expect(await verifyPassword("wrong", hash)).toBe(false);
+  });
+});
+
+const limitKey = (name: string) =>
+  createHash("sha256").update(name).digest("hex");
+describe("sending quota recovery", () => {
+  it("returns failed provider requests to the hourly quota while retaining cooldown and daily attempts", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-11T18:00:00Z"));
+    state.trackLimits = true;
+    vi.mocked(sendAccountEmail).mockRejectedValue(
+      new Error("provider rejected IP"),
+    );
+    for (let attempt = 0; attempt < 6; attempt++) {
+      state.rows = [[user]];
+      await expect(issueChallenge(user, "reset", {}, "tr")).rejects.toThrow(
+        "provider rejected IP",
+      );
+      expect(
+        state.trackedLimits[limitKey("send:accepted:v2:user:1")].count,
+      ).toBe(0);
+      expect(state.trackedLimits[limitKey("send:cooldown:1")].count).toBe(1);
+      expect(state.trackedLimits[limitKey("send:global")].count).toBe(
+        attempt + 1,
+      );
+      vi.setSystemTime(new Date(Date.now() + 61000));
+    }
+    vi.mocked(sendAccountEmail).mockResolvedValue(undefined);
+    state.rows = [[user], [user]];
+    await issueChallenge(user, "reset", {}, "tr");
+    expect(state.trackedLimits[limitKey("send:accepted:v2:user:1")].count).toBe(
+      1,
+    );
+  });
+  it("still permits at most five provider-accepted codes within the hourly window", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-11T18:00:00Z"));
+    state.trackLimits = true;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      state.rows = [[user], [user]];
+      await issueChallenge(user, "reset", {}, "tr");
+      vi.setSystemTime(new Date(Date.now() + 61000));
+    }
+    await expect(issueChallenge(user, "reset", {}, "tr")).rejects.toMatchObject(
+      {
+        code: "TOO_MANY_REQUESTS",
+        message: expect.stringContaining("saatlik kod gönderme sınırına"),
+      },
+    );
+    expect(sendAccountEmail).toHaveBeenCalledTimes(5);
+    expect(log.warn).toHaveBeenCalledWith(
+      "account security rate limit",
+      expect.objectContaining({
+        scope: "send_account_hour",
+        retryAfterSeconds: expect.any(Number),
+      }),
+    );
+  });
+  it("retains the hourly charge when delivery was accepted but account activation fails", async () => {
+    state.rows = [[user], [{ ...user, email: "changed@example.com" }]];
+    await expect(issueChallenge(user, "reset", {}, "tr")).rejects.toMatchObject(
+      { code: "CONFLICT" },
+    );
+    const refunds = updates("account_security_limits").filter(
+      (op) => typeof op.value!.count !== "number",
+    );
+    expect(refunds).toEqual([]);
+    expect(sendAccountEmail).toHaveBeenCalledOnce();
+  });
+  it("does not release a reservation into a replacement window", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-11T18:00:00Z"));
+    state.trackLimits = true;
+    const key = limitKey("send:accepted:v2:user:1");
+    vi.mocked(sendAccountEmail).mockImplementation(async () => {
+      state.trackedLimits[key] = {
+        count: 4,
+        expiresAt: new Date(Date.now() + 7200000),
+      };
+      throw new Error("provider offline");
+    });
+    state.rows = [[user]];
+    await expect(issueChallenge(user, "reset", {}, "tr")).rejects.toThrow(
+      "provider offline",
+    );
+    expect(state.trackedLimits[key].count).toBe(4);
+  });
+  it("reports cooldown time without extending the window for blocked retries", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-11T18:00:00Z"));
+    state.trackLimits = true;
+    await consumeSecurityLimit("send:cooldown:1", 1, 60000);
+    const expiresAt =
+      state.trackedLimits[limitKey("send:cooldown:1")].expiresAt;
+    await expect(
+      consumeSecurityLimit("send:cooldown:1", 1, 60000),
+    ).rejects.toMatchObject({
+      code: "TOO_MANY_REQUESTS",
+      message: "Yeni kod istemek için 60 saniye bekleyin.",
+    });
+    expect(state.trackedLimits[limitKey("send:cooldown:1")].expiresAt).toEqual(
+      expiresAt,
+    );
+    expect(log.warn).toHaveBeenCalledWith("account security rate limit", {
+      scope: "send_cooldown",
+      retryAfterSeconds: 60,
+    });
+  });
+  it("reports distinct daily, IP and global limits without logging identifiers", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-11T18:00:00Z"));
+    state.limitRow = { count: 1001, expiresAt: new Date(Date.now() + 90000) };
+    for (const [name, scope, message] of [
+      ["send:global", "send_daily_budget", "Günlük e-posta"],
+      ["requests:ip:192.0.2.1", "request_ip", "Kısa sürede"],
+      ["requests:global", "request_global", "Doğrulama servisi"],
+    ]) {
+      await expect(
+        consumeSecurityLimit(name, 10, 3600000),
+      ).rejects.toMatchObject({ message: expect.stringContaining(message) });
+      expect(log.warn).toHaveBeenCalledWith("account security rate limit", {
+        scope,
+        retryAfterSeconds: 90,
+      });
+    }
+    expect(JSON.stringify(vi.mocked(log.warn).mock.calls)).not.toContain(
+      "192.0.2.1",
+    );
   });
 });

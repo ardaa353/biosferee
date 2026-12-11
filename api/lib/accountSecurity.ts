@@ -87,20 +87,57 @@ export function phoneCandidates(identifier: string) {
       variants.add(prefix + national);
   return [...variants];
 }
+type LimitReservation = { key: string; expiresAt: Date };
+function rateLimitDetails(name: string, seconds: number) {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  if (name.startsWith("send:cooldown:"))
+    return {
+      scope: "send_cooldown",
+      message: `Yeni kod istemek için ${seconds} saniye bekleyin.`,
+    };
+  if (name.startsWith("send:accepted:v2:user:"))
+    return {
+      scope: "send_account_hour",
+      message: `Bu hesap için saatlik kod gönderme sınırına ulaşıldı. ${minutes} dakika sonra yeniden deneyin.`,
+    };
+  if (name === "send:global")
+    return {
+      scope: "send_daily_budget",
+      message: `Günlük e-posta gönderim sınırına ulaşıldı. ${minutes} dakika sonra yeniden deneyin.`,
+    };
+  if (name.startsWith("requests:ip:"))
+    return {
+      scope: "request_ip",
+      message: `Kısa sürede çok fazla istek gönderildi. ${minutes} dakika sonra yeniden deneyin.`,
+    };
+  if (name === "requests:global")
+    return {
+      scope: "request_global",
+      message: `Doğrulama servisi geçici olarak yoğun. ${minutes} dakika sonra yeniden deneyin.`,
+    };
+  return {
+    scope: "other",
+    message: "Çok fazla deneme yapıldı. Lütfen daha sonra yeniden deneyin.",
+  };
+}
 export async function consumeSecurityLimit(
   name: string,
   maximum: number,
   windowMs: number,
-) {
+): Promise<LimitReservation> {
   const db = getDb();
   const key = createHash("sha256").update(name).digest("hex");
   const now = new Date();
+  // The SQL column uses second precision. Keep the reservation identical to
+  // the stored value so releasing an old reservation cannot affect a new window.
   const expiresAt = new Date(
-    windowMs === 86400000
-      ? Math.floor(now.getTime() / windowMs) * windowMs + windowMs
-      : now.getTime() + windowMs,
+    Math.floor(
+      (windowMs === 86400000
+        ? Math.floor(now.getTime() / windowMs) * windowMs + windowMs
+        : now.getTime() + windowMs) / 1000,
+    ) * 1000,
   );
-  const allowed = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     await tx
       .insert(limits)
       .values({ key, count: 0, expiresAt })
@@ -110,22 +147,44 @@ export async function consumeSecurityLimit(
       .from(limits)
       .where(eq(limits.key, key))
       .for("update");
-    const count = row.expiresAt <= now ? 0 : row.count;
-    if (count >= maximum) return false;
+    const expired = row.expiresAt <= now;
+    const count = expired ? 0 : row.count;
+    const windowEnd = expired ? expiresAt : row.expiresAt;
+    if (count >= maximum) return { allowed: false, expiresAt: windowEnd };
     await tx
       .update(limits)
-      .set({
-        count: count + 1,
-        expiresAt: row.expiresAt <= now ? expiresAt : row.expiresAt,
-      })
+      .set({ count: count + 1, expiresAt: windowEnd })
       .where(eq(limits.key, key));
-    return true;
+    return { allowed: true, expiresAt: windowEnd };
   });
-  if (!allowed)
+  if (!result.allowed) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((result.expiresAt.getTime() - Date.now()) / 1000),
+    );
+    const details = rateLimitDetails(name, retryAfterSeconds);
+    // No account identifier, IP address, code, or key is recorded here.
+    log.warn("account security rate limit", {
+      scope: details.scope,
+      retryAfterSeconds,
+    });
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
-      message: "Çok fazla deneme yapıldı. Lütfen daha sonra yeniden deneyin.",
+      message: details.message,
     });
+  }
+  return { key, expiresAt: result.expiresAt };
+}
+async function releaseSendReservation(reservation: LimitReservation) {
+  await getDb()
+    .update(limits)
+    .set({ count: sql`greatest(${limits.count} - 1, 0)` })
+    .where(
+      and(
+        eq(limits.key, reservation.key),
+        eq(limits.expiresAt, reservation.expiresAt),
+      ),
+    );
 }
 export async function limitSecurityRequest(request: Request) {
   await prepareAccountSecurity();
@@ -187,44 +246,53 @@ export async function issueChallenge(
 ) {
   accountEmailConfig();
   secret();
-  await consumeSecurityLimit("send:cooldown:" + user.id, 1, 60000);
-  await consumeSecurityLimit("send:user:" + user.id, 5, 3600000);
   const dailyBudget = Number(process.env.ACCOUNT_EMAIL_DAILY_LIMIT || 200);
   if (!Number.isInteger(dailyBudget) || dailyBudget < 1 || dailyBudget > 10000)
     throw new Error("Invalid ACCOUNT_EMAIL_DAILY_LIMIT");
-  await consumeSecurityLimit("send:global", dailyBudget, 86400000);
+  await consumeSecurityLimit("send:cooldown:" + user.id, 1, 60000);
+  // v1 counted rejected provider calls. A separate bucket now tracks sends
+  // accepted by the provider; legacy counters expire through normal cleanup.
+  const reservation = await consumeSecurityLimit(
+    "send:accepted:v2:user:" + user.id,
+    5,
+    3600000,
+  );
   const id = randomUUID();
   const code = String(randomInt(0, 100000)).padStart(5, "0");
   const expiresAt = new Date(Date.now() + CODE_LIFETIME);
-  await getDb().transaction(async (tx) => {
-    const [current] = await tx
-      .select()
-      .from(users)
-      .where(eq(users.id, user.id))
-      .for("update");
-    if (
-      !current ||
-      current.email !== user.email ||
-      current.passwordHash !== user.passwordHash
-    )
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: "Hesap bilgileri değişmiş. İşlemi yeniden başlatın.",
-      });
-    await tx.insert(challenges).values({
-      id,
-      userId: user.id,
-      purpose,
-      state: "pending",
-      proofHash: proofHash(id, code),
-      emailSnapshot: user.email,
-      passwordSnapshot: user.passwordHash,
-      changes,
-      attempts: 0,
-      expiresAt,
-    });
-  });
+  let accepted = false;
   try {
+    // This global budget counts outbound attempts, including provider errors,
+    // to keep a broken configuration from producing unlimited API traffic.
+    await consumeSecurityLimit("send:global", dailyBudget, 86400000);
+    await getDb().transaction(async (tx) => {
+      const [current] = await tx
+        .select()
+        .from(users)
+        .where(eq(users.id, user.id))
+        .for("update");
+      if (
+        !current ||
+        current.email !== user.email ||
+        current.passwordHash !== user.passwordHash
+      )
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Hesap bilgileri değişmiş. İşlemi yeniden başlatın.",
+        });
+      await tx.insert(challenges).values({
+        id,
+        userId: user.id,
+        purpose,
+        state: "pending",
+        proofHash: proofHash(id, code),
+        emailSnapshot: user.email,
+        passwordSnapshot: user.passwordHash,
+        changes,
+        attempts: 0,
+        expiresAt,
+      });
+    });
     await sendAccountEmail({
       to: user.email,
       name: user.firstName,
@@ -233,6 +301,7 @@ export async function issueChallenge(
       code,
       id,
     });
+    accepted = true;
     await getDb().transaction(async (tx) => {
       // All account-changing paths acquire the user before its challenge.
       const [current] = await tx
@@ -265,7 +334,20 @@ export async function issueChallenge(
         .where(eq(challenges.id, id));
     });
   } catch (error) {
-    await getDb().delete(challenges).where(eq(challenges.id, id));
+    // The hourly slot is returned only until the provider accepts the send.
+    // Keep the cooldown, IP limits, global request and daily attempt budgets.
+    if (!accepted) {
+      try {
+        await releaseSendReservation(reservation);
+      } catch {
+        log.warn("account send quota refund unavailable");
+      }
+    }
+    try {
+      await getDb().delete(challenges).where(eq(challenges.id, id));
+    } catch {
+      log.warn("account pending challenge cleanup unavailable");
+    }
     throw error;
   }
   return {

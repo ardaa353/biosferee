@@ -54,3 +54,21 @@ describe("Dil seçimi", () => {
     );
   });
 });
+
+it("translates timed account security errors in both directions", () => {
+  setAccountLanguage("en");
+  expect(t("Yeni kod istemek için 42 saniye bekleyin.")).toBe(
+    "Wait 42 seconds before requesting a new code.",
+  );
+  expect(
+    t(
+      "Bu hesap için saatlik kod gönderme sınırına ulaşıldı. 12 dakika sonra yeniden deneyin.",
+    ),
+  ).toBe(
+    "This account has reached its hourly code sending limit. Try again in 12 minutes.",
+  );
+  setAccountLanguage("tr");
+  expect(t("Wait 42 seconds before requesting a new code.")).toBe(
+    "Yeni kod istemek için 42 saniye bekleyin.",
+  );
+});

@@ -798,5 +798,10 @@
   "5 haneli doğrulama kodunu girin.": "Enter the 5-digit verification code.",
   "BioSfere hakkında": "About BioSfere",
   "Geçerli bir e-posta adresi girin.": "Enter a valid email address.",
-  "Telefon numarası en az 10 karakter olmalı.": "Phone number must be at least 10 characters long."
+  "Telefon numarası en az 10 karakter olmalı.": "Phone number must be at least 10 characters long.",
+  "Yeni kod istemek için {0} saniye bekleyin.": "Wait {0} seconds before requesting a new code.",
+  "Bu hesap için saatlik kod gönderme sınırına ulaşıldı. {0} dakika sonra yeniden deneyin.": "This account has reached its hourly code sending limit. Try again in {0} minutes.",
+  "Günlük e-posta gönderim sınırına ulaşıldı. {0} dakika sonra yeniden deneyin.": "The daily email sending limit has been reached. Try again in {0} minutes.",
+  "Kısa sürede çok fazla istek gönderildi. {0} dakika sonra yeniden deneyin.": "Too many requests were sent in a short time. Try again in {0} minutes.",
+  "Doğrulama servisi geçici olarak yoğun. {0} dakika sonra yeniden deneyin.": "The verification service is temporarily busy. Try again in {0} minutes."
 }
