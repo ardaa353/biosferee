@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { HttpBindings } from "@hono/node-server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { registerPublicSeo } from "./publicSeo";
 
@@ -18,7 +19,7 @@ vi.mock("../biosfereRouter", () => ({ biosfereRouter: { createCaller: () => ({ p
 vi.mock("./logger", () => ({ log: { error: vi.fn() } }));
 
 function app() {
-  const app = new Hono();
+  const app = new Hono<{Bindings: HttpBindings}>();
   registerPublicSeo(app, '<html><head></head><body><div id="root">App</div></body></html>');
   return app;
 }
@@ -76,46 +77,30 @@ describe("public visitor discovery and RSS routes", () => {
   const observation = { id: 7, commonName: "Elma", species: "Malus baccata", kingdom: "Plantae",
     description: "Gözlem", city: "Erzincan", status: "verified",
     createdAt: new Date("2026-11-23T10:00:00Z"), updatedAt: new Date("2026-11-24T10:00:00Z"), images: [] };
-  it("takes new homepage visitors to public discovery without requiring authentication", async () => {
-    const response = await app().request("/", { headers: { "Accept-Language": "en-GB,en;q=0.9" } });
-    expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("/explore");
-    expect(response.headers.get("vary")).toBe("Accept-Language");
-    expect(state.discover).not.toHaveBeenCalled();
-    const turkish = await app().request("/", { headers: { "Accept-Language": "tr-TR,tr;q=0.9" } });
-    expect(turkish.headers.get("location")).toBe("/kesfet");
-  });
-  it("renders an anonymous filtered page with bounded query parameters", async () => {
-    state.discover.mockResolvedValue({ items: [observation], nextPage: 3 });
-    const response = await app().request("/kesfet?kingdom=Plantae&page=2");
-    expect(response.status).toBe(200);
-    expect(state.discover).toHaveBeenCalledWith({ page: 2, kingdom: "Plantae" });
-    expect(await response.text()).toContain('href="/gonderi/7"');
-    expect(response.headers.get("cache-control")).toContain("no-store");
-  });
-  it("rejects invalid pagination and filters before querying observations", async () => {
-    for (const path of ["/kesfet?page=0", "/explore?page=1001", "/kesfet?kingdom=Alien"]) {
-      expect((await app().request(path)).status).toBe(400);
+  it("serves the app at the root for every browser language", async () => {
+    for (const language of ["tr-TR", "en-GB"]) {
+      const response = await app().request("/", { headers: { "Accept-Language": language } });
+      expect(response.status).toBe(200);
+      expect(await response.text()).toContain('id="root"');
+      expect(response.headers.get("cache-control")).toContain("no-store");
     }
     expect(state.discover).not.toHaveBeenCalled();
   });
-  it("distinguishes an empty first page from a missing paginated page", async () => {
-    expect((await app().request("/kesfet")).status).toBe(200);
-    expect((await app().request("/kesfet?page=2")).status).toBe(404);
-  });
-  it("renders the English discovery page", async () => {
-    const response = await app().request("/explore");
-    expect(await response.text()).toContain("Explore nature observations");
-  });
-  it("returns a retryable error rather than pretending a database outage is an empty collection", async () => {
-    state.discover.mockRejectedValue(new Error("database secret"));
-    for (const path of ["/kesfet", "/explore", "/gozlemler.rss"]) {
+  it("redirects obsolete discovery links to the homepage without a loop", async () => {
+    for (const path of ["/kesfet", "/kesfet?page=2", "/kesfet/eski", "/explore", "/explore/old"]) {
       const response = await app().request(path);
-      expect(response.status).toBe(503);
-      expect(response.headers.get("retry-after")).toBe("60");
-      expect(response.headers.get("x-robots-tag")).toBe("noindex");
-      expect(await response.text()).not.toContain("database secret");
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toBe("/");
+      expect(response.headers.get("cache-control")).toContain("no-store");
     }
+    expect(state.discover).not.toHaveBeenCalled();
+  });
+  it("returns a retryable error when the RSS database is unavailable", async () => {
+    state.discover.mockRejectedValue(new Error("database secret"));
+    const response = await app().request("/gozlemler.rss");
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("60");
+    expect(await response.text()).not.toContain("database secret");
   });
   it("serves an anonymous RSS feed and its conventional alias", async () => {
     state.discover.mockResolvedValue({ items: [observation], nextPage: null });
@@ -125,12 +110,13 @@ describe("public visitor discovery and RSS routes", () => {
     expect(await response.text()).toContain("https://biosferee.onrender.com/gonderi/7");
     expect((await app().request("/rss.xml")).headers.get("location")).toBe("/gozlemler.rss");
   });
-  it("includes both discovery languages in the static sitemap during a database outage", async () => {
+  it("omits obsolete discovery links from the static sitemap during a database outage", async () => {
     state.fail = true;
     const response = await app().request("/sitemaps/pages.xml");
     const xml = await response.text();
     expect(response.status).toBe(200);
-    expect(xml).toContain("https://biosferee.onrender.com/kesfet");
-    expect(xml).toContain("https://biosferee.onrender.com/explore");
+    expect(xml).not.toContain("https://biosferee.onrender.com/kesfet");
+    expect(xml).not.toContain("https://biosferee.onrender.com/explore");
   });
 });
+
