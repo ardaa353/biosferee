@@ -1,15 +1,9 @@
+import AccountSettingsForm from "@/components/AccountSettingsForm";
 import { t as trText } from "@/lib/i18n";
 import { getLocale, setAccountLanguage, t, type Locale } from "@/lib/i18n";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useNavigate, Link } from "react-router";
-import {
-  Check,
-  ShieldAlert,
-  Trash2,
-  ArrowLeft,
-  Settings,
-  UserRound,
-} from "lucide-react";
+import { ShieldAlert, Trash2, ArrowLeft, UserRound } from "lucide-react";
 import { trpc } from "@/providers/trpc";
 import { useAuth } from "@/lib/auth";
 import { errorMessage } from "@/lib/utils";
@@ -33,25 +27,7 @@ export default function SettingsPage() {
       setAccountLanguage(result.language);
     },
   });
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
-  const [isSuccess, setIsSuccess] = useState(false);
-  // Hesap ayarlarını güncelle
-  const update = trpc.biosfere.users.updateSettings.useMutation({
-    onSuccess: () => {
-      setIsSuccess(true);
-      setMessage(trText("Ayarlarınız başarıyla güncellendi."));
-      setEmail("");
-      setPhone("");
-      setPassword("");
-    },
-    onError: (error) => {
-      setIsSuccess(false);
-      setMessage(errorMessage(error));
-    },
-  });
   // Hesabı kalıcı olarak sil
   const deleteAccount = trpc.biosfere.users.delete.useMutation({
     onSuccess: async () => {
@@ -59,7 +35,6 @@ export default function SettingsPage() {
       navigate("/", { replace: true });
     },
     onError: (error) => {
-      setIsSuccess(false);
       setMessage(
         trText("Hesap silinirken hata oluştu: ") + errorMessage(error),
       );
@@ -81,32 +56,6 @@ export default function SettingsPage() {
         </Link>
       </div>
     );
-  }
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setMessage("");
-    const payload: {
-      email?: string;
-      phone?: string;
-      password?: string;
-    } = {};
-    if (email.trim()) {
-      payload.email = email.trim();
-    }
-    if (phone.trim()) {
-      payload.phone = phone.trim();
-    }
-    if (password.trim()) {
-      payload.password = password;
-    }
-    if (Object.keys(payload).length === 0) {
-      setIsSuccess(false);
-      setMessage(
-        trText("Lütfen güncellemek istediğiniz en az bir bilgiyi girin."),
-      );
-      return;
-    }
-    update.mutate(payload);
   }
   function handleDeleteAccount() {
     if (!user || deleteAccount.isPending) return;
@@ -210,92 +159,7 @@ export default function SettingsPage() {
           )}
         </p>
       </section>
-      {/* Hesap ayarları */}
-      <form
-        onSubmit={submit}
-        className="mt-8 space-y-8 rounded-xl border border-[#09352e]/15 bg-white p-6 shadow-sm sm:p-8"
-      >
-        <div className="flex items-center gap-3 border-b border-[#09352e]/10 pb-4">
-          <Settings className="text-[#007f24]" size={24} />
-
-          <h2 className="font-serif text-2xl text-[#09352e]">
-            {trText("Kişisel Bilgiler")}
-          </h2>
-        </div>
-
-        <p className="text-sm leading-6 text-[#5f7169]">
-          {trText(
-            "Yalnızca değiştirmek istediğiniz alanları doldurun. Boş bıraktığınız alanlar değiştirilmez.",
-          )}
-        </p>
-
-        <div className="grid gap-6 sm:grid-cols-2">
-          <Field label={trText("Yeni E-posta Adresi")}>
-            <input
-              type="email"
-              className={inputClass}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder={trText("Yeni e-posta adresiniz")}
-              autoComplete="email"
-            />
-          </Field>
-
-          <Field label={trText("Yeni Telefon Numarası")}>
-            <input
-              type="tel"
-              className={inputClass}
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder={trText("Örn: 0555 555 55 55")}
-              autoComplete="tel"
-            />
-          </Field>
-        </div>
-
-        <div className="grid gap-6 sm:grid-cols-2">
-          <Field label={trText("Yeni Şifre")}>
-            <input
-              type="password"
-              className={inputClass}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder={trText("En az 8 karakter")}
-              minLength={8}
-              maxLength={100}
-              autoComplete="new-password"
-            />
-          </Field>
-        </div>
-
-        {message && !message.startsWith("Hesap silinirken") && (
-          <p
-            role="alert"
-            className={`rounded-lg p-4 text-sm font-semibold ${
-              isSuccess
-                ? "border border-[#007f24]/20 bg-[#85c093]/10 text-[#007f24]"
-                : "border border-[#a63f36]/30 bg-[#a63f36]/5 text-[#8d302a]"
-            }`}
-          >
-            {trText(message)}
-          </p>
-        )}
-
-        <div className="flex justify-end border-t border-[#09352e]/10 pt-5">
-          <button
-            type="submit"
-            className={buttonClass}
-            disabled={update.isPending || deleteAccount.isPending}
-          >
-            <Check size={16} />
-
-            {update.isPending
-              ? "Kaydediliyor..."
-              : trText("Değişiklikleri Kaydet")}
-          </button>
-        </div>
-      </form>
-
+      <AccountSettingsForm />
       {/* Tehlikeli bölge */}
       <section className="mt-12 rounded-xl border border-[#a63f36]/30 bg-[#a63f36]/5 p-6 sm:p-8">
         <div className="mb-6 flex items-center gap-3 border-b border-[#a63f36]/20 pb-4">
@@ -312,7 +176,7 @@ export default function SettingsPage() {
           )}
         </p>
 
-        {message.startsWith("Hesap silinirken") && (
+        {message && (
           <p
             role="alert"
             className="mb-4 rounded-lg border border-[#a63f36]/20 bg-white/70 p-4 text-sm font-semibold text-[#8d302a]"
@@ -323,14 +187,14 @@ export default function SettingsPage() {
 
         <button
           type="button"
-          disabled={deleteAccount.isPending || update.isPending}
+          disabled={deleteAccount.isPending}
           onClick={handleDeleteAccount}
           className="flex items-center gap-2 rounded-lg bg-[#a63f36] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#8d302a] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Trash2 size={18} />
 
           {deleteAccount.isPending
-            ? "Hesap Siliniyor..."
+            ? trText("Hesap Siliniyor...")
             : trText("Hesabımı Kalıcı Olarak Sil")}
         </button>
       </section>

@@ -1,3 +1,4 @@
+import { prepareAccountSecurity } from "./lib/accountSecurity";
 import { prepareSpeciesInsights } from "./lib/speciesInsightStore";
 import { defaultInsightSettings } from "../contracts/speciesInsights";
 import type { Hono } from 'hono';
@@ -63,6 +64,7 @@ export function registerFullBackup(app: Hono<{Bindings: HttpBindings}>) {
   app.get('/api/full-backup/export', async c => {
     await prepareWorkspaces();
     await prepareSpeciesInsights();
+    await prepareAccountSecurity();
     const pool = createPool({...mysqlOptions(process.env.DATABASE_URL!, process.env.DATABASE_CA_CERT), dateStrings: true, supportBigNumbers: true, bigNumberStrings: true});
     const connection = await pool.getConnection();
     try {
@@ -72,7 +74,7 @@ export function registerFullBackup(app: Hono<{Bindings: HttpBindings}>) {
       const manifest: Manifest = {format: 'biosfere-full-backup', version: 1, exportedAt: new Date().toISOString(), binaryEncoding: 'base64', tables: [], media: []};
       for (const table of tables) {
         const [rows] = await connection.query<RowDataPacket[]>('SELECT * FROM ' + ident(table.name));
-        manifest.tables.push({...table, rows: rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, Buffer.isBuffer(value) ? value.toString('base64') : value])))});
+        manifest.tables.push({...table, rows: (['account_security_challenges', 'account_security_limits'].includes(table.name) ? [] : rows).map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, Buffer.isBuffer(value) ? value.toString('base64') : value])))});
       }
       await connection.commit();
       const urls = new Set<string>();
@@ -129,15 +131,18 @@ export function registerFullBackup(app: Hono<{Bindings: HttpBindings}>) {
       }
       await prepareWorkspaces();
     await prepareSpeciesInsights();
+    await prepareAccountSecurity();
       const pool = createPool({...mysqlOptions(process.env.DATABASE_URL!, process.env.DATABASE_CA_CERT), dateStrings: true});
       const connection = await pool.getConnection();
       try {
         const actual = await schema(connection);
         // Older backups predate these optional tables. Restore them empty,
         // with default settings, instead of carrying over data from this site.
-        for (const table of actual.filter(table => ['species_insight_settings', 'post_species_insights'].includes(table.name))) {
+        for (const table of actual.filter(table => ['species_insight_settings', 'post_species_insights', 'account_security_challenges', 'account_security_limits'].includes(table.name))) {
           if (!manifest.tables.some(saved => saved.name === table.name)) manifest.tables.push({...table, rows: table.name === 'species_insight_settings' ? [{id: 1, settings: defaultInsightSettings, budget_day: '', requests_used: 0, cooldown_until: '2000-01-01 00:00:00'}] : []});
         }
+        // Verification codes and counters never survive a backup restore.
+        for (const table of manifest.tables) if (["account_security_challenges", "account_security_limits"].includes(table.name)) table.rows = [];
         compareSchema(actual, manifest.tables);
         const replacements = new Map<string, string>();
         const restoreId = randomUUID();

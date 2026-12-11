@@ -9,7 +9,7 @@ function destination() {
   const next = new URLSearchParams(window.location.search).get("next") || "";
   return /^\/gonderi\/[1-9]\d*$/.test(next) ? next : "/akis";
 }
-function AuthFrame({
+export function AuthFrame({
   children,
   mode,
 }: {
@@ -151,6 +151,14 @@ export function LoginPage() {
             </button>
           </div>
         </Field>
+        <div className="flex justify-end">
+          <Link
+            to="/sifremi-unuttum"
+            className="min-h-9 text-sm font-medium text-[#50714b] underline underline-offset-4"
+          >
+            {trText("Şifreni mi unuttun?")}
+          </Link>
+        </div>
         {error && (
           <p
             role="alert"
@@ -318,4 +326,3 @@ export function RegisterPage() {
     </AuthFrame>
   );
 }
-

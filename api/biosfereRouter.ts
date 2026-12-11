@@ -7,8 +7,9 @@ import { rankFeed } from "./lib/feedRanking";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, between, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
+import { randomBytes, randomUUID } from "node:crypto";
+import { hashPassword, verifyPassword } from "./lib/passwords";
+import { confirmSettingsProcedure } from "./accountSecurityRouter";
 import { isCloudinaryImageUrl, isCloudinaryMediaUrl, cloudResourceType, cloudAssetUrl, signedImageUpload } from "./lib/cloudImages";
 import { speciesProfile } from "./lib/speciesProfiles";
 
@@ -79,21 +80,6 @@ const observationInput = z.object({
 // ---------------------------------------------------------
 // ŞİFRE İŞLEMLERİ
 // ---------------------------------------------------------
-
-const deriveKey = promisify(scrypt);
-async function hashPassword(password: string) {
-  const salt = randomBytes(16).toString("hex");
-  const key = await deriveKey(password, salt, 64) as Buffer;
-  return `${salt}:${key.toString("hex")}`;
-}
-
-async function verifyPassword(password: string, stored: string) {
-  const [salt, key] = stored.split(":");
-  if (!salt || !key) return false;
-  const candidate = await deriveKey(password, salt, 64) as Buffer;
-  const actual = Buffer.from(key, "hex");
-  return candidate.length === actual.length && timingSafeEqual(candidate, actual);
-}
 
 // ---------------------------------------------------------
 // CLOUDINARY FOTOĞRAF URL'LERİNİ HAZIRLAMA
@@ -349,33 +335,7 @@ export const biosfereRouter = createRouter({
       }),
 
     // YENİ EKLENDİ: ŞİFRE, MAİL VE TELEFON GÜNCELLEME
-    updateSettings: authedQuery
-      .input(z.object({ 
-        email: z.string().trim().toLowerCase().email().max(320).optional(),
-        phone: z.string().trim().min(10).max(30).optional(),
-        password: z.string().min(8).max(100).optional()
-      }))
-      .mutation(async ({ ctx, input }) => {
-        const db = getDb();
-        const updates: Partial<typeof users.$inferInsert> = {};
-
-        if (input.email && input.email !== ctx.user.email) {
-          const existingMail = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
-          if (existingMail.length) {
-            throw new TRPCError({ code: "CONFLICT", message: "Bu e-posta adresi başka bir kullanıcı tarafından kullanılıyor." });
-          }
-          updates.email = input.email;
-        }
-
-        if (input.phone) updates.phone = input.phone;
-        if (input.password) updates.passwordHash = await hashPassword(input.password);
-
-        if (Object.keys(updates).length > 0) {
-          await db.update(users).set(updates).where(eq(users.id, ctx.user.id));
-        }
-
-        return { ok: true };
-      }),
+    updateSettings: confirmSettingsProcedure,
 
     setRole: adminQuery
       .input(z.object({ userId: z.number(), role: z.enum(["user", "moderator", "admin"]) }))

@@ -9,6 +9,7 @@ import StartupScreen from "@/components/StartupScreen";
 import AppShell from "@/components/AppShell";
 import { LoginPage, RegisterPage } from "@/pages/AuthPages";
 import { FeedPage, UnknownPage } from "@/pages/FeedPages";
+const ForgotPasswordPage = lazy(() => import("@/pages/ForgotPasswordPage"));
 const CreatePostPage = lazy(() => import("@/pages/CreatePostPage"));
 const EditPostPage = lazy(() => import("@/pages/EditPostPage"));
 const PostDetailPage = lazy(() => import("@/pages/PostDetailPage"));
@@ -47,9 +48,7 @@ function LoginRedirect() {
 
   if (loading) return <StartupScreen />;
 
-  return user
-    ? <Navigate to="/akis" replace />
-    : <LoginPage />;
+  return user ? <Navigate to="/akis" replace /> : <LoginPage />;
 }
 function NotFound() {
   return (
@@ -91,6 +90,7 @@ function AppRoutes() {
         <Route path="/kesfet/*" element={<Navigate to="/" replace />} />
         <Route path="/explore/*" element={<Navigate to="/" replace />} />
         <Route path="/giris" element={<LoginRedirect />} />
+        <Route path="/sifremi-unuttum" element={<ForgotPasswordPage />} />
         <Route path="/kayit" element={<RegisterPage />} />
 
         <Route element={<PublicPostShell />}>
@@ -129,12 +129,13 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = locale;
     const description = document.querySelector('meta[name="description"]');
-    if (!/^\/gonderi\/[1-9]\d*$/.test(pathname)) description?.setAttribute(
-      "content",
-      trText(
-        "BioSfere — biyolojik gözlem, ortak harita ve vatandaş bilimi platformu.",
-      ),
-    );
+    if (!/^\/gonderi\/[1-9]\d*$/.test(pathname))
+      description?.setAttribute(
+        "content",
+        trText(
+          "BioSfere — biyolojik gözlem, ortak harita ve vatandaş bilimi platformu.",
+        ),
+      );
     if (["/", "/giris", "/kayit"].includes(pathname))
       document.title = trText("BioSfere — Canlı Gözlem Ağı");
   }, [locale, pathname]);
@@ -145,4 +146,3 @@ export default function App() {
     </AuthProvider>
   );
 }
-

@@ -238,3 +238,22 @@ export const postSpeciesInsights = mysqlTable("post_species_insights", {
   leaseUntil: timestamp("lease_until").notNull(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, t => ({taxonIdx: index("insight_taxon_idx").on(t.cacheKey)}));
+
+export const accountSecurityChallenges = mysqlTable("account_security_challenges", {
+  id: varchar("id", {length: 36}).primaryKey(),
+  userId: bigint("user_id", {mode: "number", unsigned: true}).notNull().references(() => users.id, {onDelete: "cascade"}),
+  purpose: varchar("purpose", {length: 12}).notNull(),
+  state: varchar("state", {length: 12}).notNull(),
+  proofHash: varchar("proof_hash", {length: 64}).notNull(),
+  emailSnapshot: varchar("email_snapshot", {length: 320}).notNull(),
+  passwordSnapshot: varchar("password_snapshot", {length: 255}).notNull(),
+  changes: json("changes").$type<import("../contracts/accountSecurity").PendingAccountChanges>().notNull(),
+  attempts: int("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, t => ({userIdx: index("security_challenge_user_idx").on(t.userId), expiryIdx: index("security_challenge_expiry_idx").on(t.expiresAt)}));
+export const accountSecurityLimits = mysqlTable("account_security_limits", {
+  key: varchar("limit_key", {length: 64}).primaryKey(),
+  count: int("count").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+}, t => ({expiryIdx: index("security_limit_expiry_idx").on(t.expiresAt)}));
