@@ -21,6 +21,7 @@ const SearchPage = lazy(() =>
 const TaxonomyPage = lazy(() =>
   import("@/pages/ExplorePages").then((m) => ({ default: m.TaxonomyPage })),
 );
+const WorkspacePage = lazy(() => import("@/pages/WorkspacePage"));
 const ProfilePage = lazy(() => import("@/pages/ProfilePage"));
 const AdminPage = lazy(() => import("@/pages/AdminPage"));
 // YENİ EKLENDİ: Ayarlar sayfasını import ediyoruz
@@ -86,13 +87,15 @@ function AppRoutes() {
       <Routes>
         {/* The old /kesfet destination is disabled: always go to the authenticated home or login. */}
         <Route path="/" element={<AuthLandingRedirect />} />
-        <Route path="/kesfet" element={<AuthLandingRedirect />} />
-        <Route path="/kesfet/*" element={<AuthLandingRedirect />} />
+        <Route path="/kesfet" element={<Navigate to="/" replace />} />
+        <Route path="/kesfet/*" element={<Navigate to="/" replace />} />
+        <Route path="/explore/*" element={<Navigate to="/" replace />} />
         <Route path="/giris" element={<LoginRedirect />} />
         <Route path="/kayit" element={<RegisterPage />} />
 
         <Route element={<PublicPostShell />}>
           <Route path="/gonderi/:id" element={<PostDetailPage />} />
+          <Route path="/calisma-alani/:id" element={<WorkspacePage />} />
         </Route>
         {/* Giriş yapmış kullanıcıların görebileceği sayfalar (Protected) */}
         <Route element={<Protected />}>
@@ -142,3 +145,4 @@ export default function App() {
     </AuthProvider>
   );
 }
+
