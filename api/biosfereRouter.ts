@@ -1,3 +1,4 @@
+import { prepareWorkspaces } from "./workspaceRouter";
 import { DISCOVERY_PAGE_SIZE, publicDiscoveryItems, type DiscoveryPage, type DiscoveryQuery } from "./lib/discovery";
 import { translationRouter } from "./translationRouter";
 import { getUserLanguage, saveUserLanguage, prepareLocalization } from "./lib/localization";
@@ -20,6 +21,7 @@ import {
 import { getDb } from "./queries/connection";
 import {
   users,
+  workspaces,
   userPreferences,
   sessions,
   posts,
@@ -400,6 +402,7 @@ export const biosfereRouter = createRouter({
 
         await prepareImageCleanup();
         await prepareLocalization();
+        await prepareWorkspaces();
         await db.transaction(async tx => {
           const [targetUser] = await tx.select().from(users).where(eq(users.id, input.userId)).limit(1).for("update");
           if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "Kullanıcı bulunamadı." });
@@ -424,6 +427,7 @@ export const biosfereRouter = createRouter({
           }
 
           await tx.delete(userPreferences).where(eq(userPreferences.userId, targetUser.id));
+          await tx.delete(workspaces).where(eq(workspaces.ownerId, targetUser.id));
           await tx.delete(users).where(eq(users.id, targetUser.id));
         });
         kickCloudImageCleanup();
@@ -609,6 +613,7 @@ export const biosfereRouter = createRouter({
 
         await prepareImageCleanup();
         await prepareLocalization();
+        await prepareWorkspaces();
         await db.transaction(async tx => {
           const [post] = await tx.select().from(posts).where(eq(posts.id, input.postId)).limit(1).for("update");
           if (!post) throw new TRPCError({ code: "NOT_FOUND", message: "Gönderi bulunamadı." });
@@ -748,3 +753,4 @@ export const biosfereRouter = createRouter({
       }),
   }),
 });
+
