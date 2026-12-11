@@ -10,11 +10,13 @@ function Picture({
   alt,
   expanded = false,
   priority = false,
+  detail = false,
 }: {
   url: string;
   alt: string;
   expanded?: boolean;
   priority?: boolean;
+  detail?: boolean;
 }) {
   const [failed, setFailed] = useState<"derivative" | "original" | null>(null);
   if (failed === "original")
@@ -40,7 +42,13 @@ function Picture({
           ? "100vw"
           : `${priority ? "" : "auto, "}(max-width: 639px) calc(100vw - 64px), (max-width: 1023px) calc(100vw - 104px), (max-width: 1279px) calc(100vw - 376px), 792px`
       }
-      className={expanded ? "gallery-full-photo" : "h-full w-full object-cover"}
+      className={
+        expanded
+          ? "gallery-full-photo"
+          : detail
+            ? "h-full w-full object-contain"
+            : "h-full w-full object-cover"
+      }
       onError={() =>
         setFailed(
           !failed && photoUrl(url, widths[0]) !== url
@@ -55,12 +63,14 @@ export default function PhotoGallery({
   images,
   alt,
   priority = false,
+  detail = false,
 }: {
   images: {
     url: string;
   }[];
   alt: string;
   priority?: boolean;
+  detail?: boolean;
 }) {
   const [slide, setSlide] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -75,6 +85,7 @@ export default function PhotoGallery({
   const url = images[index]?.url;
   useEffect(() => {
     const element = dialog.current;
+    const returnFocus = trigger.current;
     if (!expanded || !element) return;
     const previous = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
@@ -82,7 +93,7 @@ export default function PhotoGallery({
     return () => {
       element.close();
       document.documentElement.style.overflow = previous;
-      trigger.current?.focus({ preventScroll: true });
+      returnFocus?.focus({ preventScroll: true });
     };
   }, [expanded]);
   if (!url) return null;
@@ -137,7 +148,13 @@ export default function PhotoGallery({
             aria-label={alt + trText(" · Fotoğrafı büyüt")}
             onClick={() => setExpanded(true)}
           >
-            <Picture key={url} url={url} alt={alt} priority={priority} />
+            <Picture
+              key={url}
+              url={url}
+              alt={alt}
+              priority={priority}
+              detail={detail}
+            />
           </button>
         )}
         {controls(false)}

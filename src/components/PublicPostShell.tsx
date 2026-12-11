@@ -23,14 +23,14 @@ export default function PublicPostShell() {
   return (
     <div className="min-h-dvh bg-[#f4f7f4]">
       <header className="sticky top-0 z-30 border-b border-[#09352e]/10 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-3 py-4 sm:px-6 lg:px-8">
           <Logo />
           <nav aria-label={trText("Hesap")} className="flex gap-2">
             {authentication}
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-3xl px-3 py-7 sm:px-5">
+      <main className="mx-auto w-full max-w-[1440px] px-3 py-6 sm:px-6 lg:px-8 lg:py-8">
         <ErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<Loading />}>
             <Outlet />
@@ -38,7 +38,10 @@ export default function PublicPostShell() {
         </ErrorBoundary>
       </main>
       <footer className="border-t border-[#09352e]/10 px-4 py-8 text-center text-sm text-[#53675f]">
-        <a href={getLocale() === "en" ? "/explore" : "/kesfet"} className="mr-4 underline underline-offset-4">
+        <a
+          href={getLocale() === "en" ? "/explore" : "/kesfet"}
+          className="mr-4 underline underline-offset-4"
+        >
           {getLocale() === "en" ? "Explore observations" : "Gözlemleri keşfet"}
         </a>
         <a href="/biosfere.html" className="underline underline-offset-4">
@@ -48,4 +51,3 @@ export default function PublicPostShell() {
     </div>
   );
 }
-

@@ -56,6 +56,7 @@ export default function AppShell() {
           : trText("Canlı gözlem ağı"));
     document.title = trText(title) + " · BioSfere";
   }, [location.pathname, locale]);
+  const isPostDetail = /^\/gonderi\/[1-9]\d*\/?$/.test(location.pathname);
   if (!user) return null;
   const navCls = ({ isActive }: { isActive: boolean }) =>
     `flex min-h-12 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition ${isActive ? "bg-[#e3efe5] text-[#143e31] shadow-sm" : "text-[#d2e2d8] hover:bg-white/10 hover:text-white"}`;
@@ -157,7 +158,11 @@ export default function AppShell() {
         tabIndex={-1}
         className="min-w-0 px-4 pb-28 pt-7 outline-none sm:px-7 lg:col-start-2 lg:px-10 lg:pb-12 lg:pt-11 xl:px-14"
       >
-        <div className="mx-auto max-w-[1240px]">
+        <div
+          className={
+            isPostDetail ? "mx-auto max-w-[1440px]" : "mx-auto max-w-[1240px]"
+          }
+        >
           {!online && (
             <div
               role="status"

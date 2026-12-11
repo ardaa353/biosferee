@@ -105,6 +105,9 @@ export function ObservationForm({ initial }: { initial?: BioPost }) {
   const [uploadProgress, setUploadProgress] = useState("");
   const users = trpc.biosfere.users.list.useQuery();
   const videoSignature = trpc.biosfere.videoUpload.useMutation();
+  const videoSignatures = useRef(
+    new WeakMap<File, { url: string; fields: Record<string, string> }>(),
+  );
   const completedVideos = useRef(new WeakMap<File, UploadedPhoto>());
   const create = trpc.biosfere.posts.create.useMutation();
   const update = trpc.biosfere.posts.update.useMutation();
@@ -185,11 +188,15 @@ export function ObservationForm({ initial }: { initial?: BioPost }) {
         if (isVideoFile(file)) {
           let uploaded = completedVideos.current.get(file);
           if (!uploaded) {
-            uploaded = await uploadVideo(
-              file,
-              await videoSignature.mutateAsync(),
-              setUploadProgress,
-            );
+            let signed = videoSignatures.current.get(file);
+            if (
+              !signed ||
+              Number(signed.fields.timestamp) < Date.now() / 1000 - 2700
+            ) {
+              signed = await videoSignature.mutateAsync();
+              videoSignatures.current.set(file, signed);
+            }
+            uploaded = await uploadVideo(file, signed, setUploadProgress);
             completedVideos.current.set(file, uploaded);
           }
           images.push(uploaded);

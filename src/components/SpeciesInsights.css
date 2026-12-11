@@ -1,0 +1,135 @@
+.species-detail {
+  container: species-detail / inline-size;
+  width: 100%;
+}
+.species-detail-layout,
+.species-detail-main,
+.species-detail-analytics {
+  display: grid;
+  min-width: 0;
+  gap: 1.5rem;
+  align-content: start;
+}
+.species-detail-layout {
+  align-items: start;
+}
+.species-panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgb(9 53 46 / 10%);
+  border-radius: 1.25rem;
+  padding: 1.25rem;
+  background: #fdfefb;
+  box-shadow: 0 3px 20px rgb(9 53 46 / 3%);
+}
+.species-panel-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.species-panel-heading > svg {
+  flex-shrink: 0;
+  margin-top: 0.35rem;
+  color: #4d7e59;
+}
+.species-distribution {
+  border-top: 3px solid #4d7e59;
+}
+.species-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding: 1rem 0 1.25rem;
+  border-top: 1px solid #e5ebe1;
+  border-bottom: 1px solid #e5ebe1;
+}
+.species-metrics > div + div {
+  border-left: 1px solid #e5ebe1;
+  padding-left: 1rem;
+}
+.species-metrics p {
+  margin-bottom: 0.6rem;
+  font-size: 0.7rem;
+  color: #71807e;
+}
+.species-metrics strong {
+  display: block;
+  font-size: clamp(1.5rem, 2.5vw, 2.25rem);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.species-metrics .species-region {
+  font-family: "Lora", Georgia, serif;
+  font-size: 1.4rem;
+  line-height: 1.4;
+}
+.species-edit-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid rgb(9 53 46 / 18%);
+  border-radius: 2rem;
+  padding: 0.5rem 0.9rem;
+  color: #315c44;
+  font-size: 0.75rem;
+}
+.species-edit-button:hover {
+  background: #edf3e8;
+}
+.species-data-table {
+  margin-top: 1rem;
+  border-top: 1px solid #e5ebe1;
+  font-size: 0.75rem;
+}
+.species-data-table summary {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  color: #50665d;
+  font-weight: 500;
+}
+.species-data-table[open] summary svg {
+  transform: rotate(180deg);
+}
+.species-data-table table {
+  width: 100%;
+  text-align: left;
+}
+.species-data-table th,
+.species-data-table td {
+  padding: 0.6rem 0.25rem;
+  border-top: 1px solid #edf0e9;
+  overflow-wrap: anywhere;
+}
+.species-data-table th:last-child,
+.species-data-table td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.species-empty {
+  padding: 1.5rem 0 0.5rem;
+  font-size: 0.875rem;
+  color: #71807e;
+}
+.species-standalone {
+  margin-top: 1.5rem;
+}
+@media (min-width: 640px) {
+  .species-panel {
+    padding: 1.5rem;
+  }
+}
+@container species-detail (min-width: 850px) {
+  .species-detail-layout {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+}

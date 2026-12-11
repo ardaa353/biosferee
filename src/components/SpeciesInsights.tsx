@@ -1,6 +1,7 @@
+import "./SpeciesInsights.css";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../api/router";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -286,16 +287,123 @@ function CustomMark({
     </span>
   ) : null;
 }
+
+type TimelineRow = { name: string; count: number };
+function TimelineCard({
+  title,
+  subtitle,
+  rows,
+  field,
+  overrides,
+}: {
+  title: string;
+  subtitle: string;
+  rows: TimelineRow[];
+  field: "months" | "years";
+  overrides: InsightOverrides;
+}) {
+  return (
+    <section className="species-panel">
+      <header className="species-panel-heading">
+        <CalendarDays size={18} strokeWidth={1.7} />
+        <div className="min-w-0">
+          <h3 className="font-serif text-xl">
+            {title}
+            <CustomMark overrides={overrides} field={field} />
+          </h3>
+          <p className="mt-1 text-xs leading-5 text-[#71807e]">{subtitle}</p>
+        </div>
+      </header>
+      {rows.length ? (
+        <>
+          <div className="mt-5 h-[200px] min-w-0 w-full" aria-hidden="true">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={rows}
+                margin={{ left: 0, right: 12, top: 12, bottom: 0 }}
+              >
+                <CartesianGrid vertical={false} stroke="#e6ebe1" />
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 10, fill: "#71807e" }}
+                  axisLine={false}
+                  tickLine={false}
+                  minTickGap={22}
+                />
+                <YAxis
+                  width={44}
+                  tick={{ fontSize: 10, fill: "#71807e" }}
+                  tickFormatter={(value) =>
+                    Intl.NumberFormat("tr", { notation: "compact" }).format(
+                      value,
+                    )
+                  }
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    borderRadius: 12,
+                    border: "1px solid #dce5dc",
+                    fontSize: 12,
+                  }}
+                  formatter={(value) => [format.format(Number(value)), "Kayıt"]}
+                />
+                <Area
+                  dataKey="count"
+                  type="linear"
+                  stroke={field === "months" ? "#427a54" : "#466f81"}
+                  fill={field === "months" ? "#e3efdf" : "#e5edf0"}
+                  strokeWidth={2}
+                  isAnimationActive={false}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+          <details className="species-data-table">
+            <summary>
+              Dönem tablosunu göster
+              <ChevronDown size={14} />
+            </summary>
+            <div className="max-h-64 overflow-auto">
+              <table>
+                <caption className="sr-only">{title}</caption>
+                <thead>
+                  <tr>
+                    <th>{field === "months" ? "Ay" : "Yıl"}</th>
+                    <th>Kayıt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.name}>
+                      <td>{row.name}</td>
+                      <td>{format.format(row.count)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
+      ) : (
+        <p className="species-empty">Bu dönem için kayıt verisi bulunmuyor.</p>
+      )}
+    </section>
+  );
+}
+
 export default function SpeciesInsights({
   postId,
   authorId,
+  observation,
 }: {
   postId: number;
   authorId: number | null;
+  observation?: ReactNode;
 }) {
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
-  const [tab, setTab] = useState<"months" | "years">("months");
   const query = trpc.speciesInsights.get.useQuery(
     { postId },
     {
@@ -306,92 +414,68 @@ export default function SpeciesInsights({
       retry: false,
     },
   );
-  const canEdit = user && (user.id === authorId || user.role === "admin");
   const data = query.data;
   const fields = data?.fields;
+  const canEdit = user && (user.id === authorId || user.role === "admin");
   const countries =
     fields?.countries
       .map((row) => ({ ...row, name: countryName(row.name) }))
       .sort((a, b) => b.count - a.count) || [];
-  const timeline =
-    tab === "months"
-      ? fields?.months.length
-        ? monthNames.map((name, index) => ({
-            name,
-            count:
-              fields.months.find((row) => row.month === index + 1)?.count ?? 0,
-          }))
-        : []
-      : fields?.years
-          .map((row) => ({ name: String(row.year), count: row.count }))
-          .sort((a, b) => Number(a.name) - Number(b.name)) || [];
-  return (
+  const months = fields?.months.length
+    ? monthNames.map((name, index) => ({
+        name,
+        count: fields.months.find((row) => row.month === index + 1)?.count ?? 0,
+      }))
+    : [];
+  const years =
+    fields?.years
+      .map((row) => ({ name: String(row.year), count: row.count }))
+      .sort((a, b) => Number(a.name) - Number(b.name)) || [];
+  const hasTotal =
+    data?.status === "ready" || Object.hasOwn(data?.overrides || {}, "total");
+  const textFields = (["summary", "habitat", "notes"] as const).filter(
+    (field) => fields?.[field],
+  );
+  const overview = (
     <section
-      className="mt-8 overflow-hidden rounded-2xl border border-[#09352e]/15 bg-[#fdfefb] shadow-[0_8px_32px_rgba(9,53,46,0.04)]"
-      aria-label="Tür bilgileri ve gözlem istatistikleri"
+      className="species-panel species-overview"
+      aria-label="Tür bilgileri"
     >
-      <header className="bg-gradient-to-br from-[#09352e] to-[#235842] p-5 text-[#f4f7ee] sm:p-7">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="flex items-center gap-2 text-[11px] uppercase tracking-[.15em] text-[#b9d6ad]">
-              <Leaf size={14} />
-              Tür bilgileri
+      <header className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 font-serif text-2xl">
+            <Leaf size={20} strokeWidth={1.6} />
+            Tür hakkında
+          </h2>
+          {data?.snapshot?.scientificName && (
+            <p className="mt-1 break-words text-sm italic text-[#71807e]">
+              {data.snapshot.scientificName}
             </p>
-            <h2 className="mt-2 font-serif text-3xl sm:text-4xl">
-              Yaşam ve dağılım
-            </h2>
-            <p className="mt-2 text-sm italic text-[#d6e3d6]">
-              {data?.snapshot?.scientificName ||
-                "Tür bilgileri ve gözlem kayıtları"}
-            </p>
-          </div>
-          {canEdit && data && (
-            <button
-              onClick={() => setEditing(!editing)}
-              className="flex min-h-10 items-center gap-2 rounded-full border border-white/25 px-3 py-2 text-xs hover:bg-white/10"
-              aria-expanded={editing}
-            >
-              <Pencil size={14} />
-              <span>Düzenle</span>
-            </button>
           )}
         </div>
-        {fields && (
-          <div className="mt-6 grid grid-cols-2 gap-4 border-t border-white/15 pt-5">
-            <div>
-              <p className="text-xs text-[#c7dcc5]">
-                Gözlem kaydı
-                <CustomMark overrides={data!.overrides} field="total" />
-              </p>
-              <p className="mt-1 text-3xl font-medium tabular-nums">
-                {data?.status === "ready" ||
-                Object.hasOwn(data?.overrides || {}, "total")
-                  ? format.format(fields.total)
-                  : "—"}
-              </p>
-            </div>
-            <div>
-              <p className="flex items-center gap-1 text-xs text-[#c7dcc5]">
-                <Globe2 size={13} />
-                En çok kayıt bulunan bölge
-              </p>
-              <p className="mt-2 break-words font-serif text-xl">
-                {countries[0]?.name || "Veri bekleniyor"}
-              </p>
-            </div>
-          </div>
+        {canEdit && data && (
+          <button
+            onClick={() => setEditing(!editing)}
+            className="species-edit-button"
+            aria-expanded={editing}
+          >
+            <Pencil size={14} />
+            <span>Düzenle</span>
+          </button>
         )}
       </header>
       {editing && data && (
-        <Editor
-          key={data.cacheKey + data.revision}
-          data={data}
-          postId={postId}
-          close={() => setEditing(false)}
-        />
+        <div className="mt-5 overflow-hidden rounded-xl border border-[#09352e]/10">
+          <Editor
+            key={data.cacheKey + data.revision}
+            data={data}
+            postId={postId}
+            close={() => setEditing(false)}
+          />
+        </div>
       )}
       {!data ? (
-        <div className="p-6 text-sm text-[#50665d]" role="status">
+        <div className="mt-5 text-sm text-[#50665d]" role="status">
           {query.isError ? (
             <>
               <p>Tür bilgileri şu anda yüklenemedi.</p>
@@ -407,9 +491,9 @@ export default function SpeciesInsights({
           )}
         </div>
       ) : (
-        <div className="space-y-7 p-5 sm:p-7">
+        <>
           {data.status !== "ready" && (
-            <p className="rounded-xl bg-[#f0f3ea] p-4 text-sm leading-6 text-[#50665d]">
+            <p className="mt-5 rounded-xl bg-[#f0f3ea] p-4 text-sm leading-6 text-[#50665d]">
               {data.status === "unknown"
                 ? "Bilimsel tür adı henüz belirlenmemiş. Tür onaylandığında otomatik gözlem bilgileri burada hazırlanır."
                 : data.status === "unmatched"
@@ -419,292 +503,209 @@ export default function SpeciesInsights({
                     : "Veri kaynağına şu anda ulaşılamıyor. Daha sonra otomatik olarak tekrar denenecek."}
             </p>
           )}
-          {(["summary", "habitat", "notes"] as const).map((field) =>
-            fields?.[field] ? (
+          <div className="mt-5 space-y-5">
+            {textFields.map((field) => (
               <div key={field}>
-                <h3 className="flex items-center font-serif text-xl">
-                  <BookOpen size={16} className="mr-2 text-[#51724b]" />
-                  {labels[field]}
+                {field !== "summary" ? (
+                  <h3 className="mb-2 flex items-center text-sm font-semibold text-[#315c44]">
+                    <BookOpen size={15} className="mr-2" />
+                    {labels[field]}
+                    <CustomMark overrides={data.overrides} field={field} />
+                  </h3>
+                ) : (
                   <CustomMark overrides={data.overrides} field={field} />
-                </h3>
-                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-7 text-[#50665d]">
-                  {fields[field]}
+                )}
+                <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#50665d]">
+                  {fields![field]}
                 </p>
               </div>
-            ) : null,
-          )}
-          {data.snapshot?.taxonomy?.length ? (
-            <p className="rounded-xl border border-[#09352e]/10 p-4 text-xs leading-6 text-[#50665d]">
-              {data.snapshot.taxonomy.join(" → ")}
-            </p>
-          ) : null}
-          <div>
-            <h3 className="font-serif text-2xl">
-              Coğrafi dağılım
-              <CustomMark overrides={data.overrides} field="countries" />
-            </h3>
-            <p className="mt-1 text-xs text-[#71807e]">
-              En fazla 12 ülke veya bölge
-            </p>
-            {countries.length ? (
-              <>
-                <div className="mt-4 h-[290px] w-full" aria-hidden="true">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={countries}
-                      layout="vertical"
-                      margin={{ left: 0, right: 16, top: 5, bottom: 5 }}
-                    >
-                      <CartesianGrid horizontal={false} stroke="#e6ebe1" />
-                      <XAxis
-                        type="number"
-                        tickFormatter={(value) =>
-                          Intl.NumberFormat("tr", {
-                            notation: "compact",
-                          }).format(value)
-                        }
-                        tick={{ fontSize: 10 }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        type="category"
-                        dataKey="name"
-                        width={95}
-                        tick={{ fontSize: 11, fill: "#50665d" }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <Tooltip
-                        formatter={(value) => [
-                          format.format(Number(value)),
-                          "Kayıt",
-                        ]}
-                        cursor={{ fill: "#edf2e7" }}
-                      />
-                      <Bar
-                        dataKey="count"
-                        fill="#467652"
-                        radius={[0, 5, 5, 0]}
-                        isAnimationActive={false}
-                        maxBarSize={18}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-                <details className="mt-3 rounded-xl border border-[#09352e]/10">
-                  <summary className="flex cursor-pointer items-center justify-between p-3 text-xs font-medium">
-                    Bölge tablosunu göster
-                    <ChevronDown size={14} />
-                  </summary>
-                  <table className="w-full text-left text-xs">
-                    <caption className="sr-only">
-                      Bölgelere göre gözlem kayıtları
-                    </caption>
-                    <thead>
-                      <tr className="border-t border-[#09352e]/10">
-                        <th className="px-4 py-2">Ülke / bölge</th>
-                        <th className="px-4 py-2 text-right">Kayıt</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {countries.map((row) => (
-                        <tr
-                          key={row.name}
-                          className="border-t border-[#09352e]/5"
-                        >
-                          <td className="px-4 py-2">{row.name}</td>
-                          <td className="px-4 py-2 text-right tabular-nums">
-                            {format.format(row.count)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </details>
-              </>
-            ) : (
-              <p className="mt-3 text-sm text-[#71807e]">
-                Bölgesel kayıt verisi bulunmuyor.
-              </p>
-            )}
+            ))}
           </div>
-          <div className="border-t border-[#09352e]/10 pt-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="flex items-center font-serif text-2xl">
-                <CalendarDays size={18} className="mr-2 text-[#51724b]" />
-                Zaman içindeki kayıtlar
-                <CustomMark overrides={data.overrides} field={tab} />
-              </h3>
-              <div
-                className="flex rounded-full bg-[#edf2e7] p-1"
-                aria-label="Grafik dönemi"
-              >
-                {(["months", "years"] as const).map((value) => (
-                  <button
-                    key={value}
-                    onClick={() => setTab(value)}
-                    aria-pressed={tab === value}
-                    className={`min-h-9 rounded-full px-4 text-xs ${tab === value ? "bg-[#09352e] text-white" : "text-[#50665d]"}`}
-                  >
-                    {value === "months" ? "Aylar" : "Yıllar"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <p className="mt-2 text-xs leading-5 text-[#71807e]">
-              {tab === "months"
-                ? "Aylar tüm yıllardaki kayıtların toplamını gösterir."
-                : "En çok kaydı bulunan en fazla 40 yıl tarih sırasıyla gösterilir. Listelenmeyen yıllar sıfır kabul edilmez."}
-            </p>
-            {timeline.length ? (
-              <>
-                <div className="mt-4 h-[210px] w-full" aria-hidden="true">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      data={timeline}
-                      margin={{ left: 0, right: 12, top: 10, bottom: 0 }}
-                    >
-                      <CartesianGrid vertical={false} stroke="#e6ebe1" />
-                      <XAxis
-                        dataKey="name"
-                        tick={{ fontSize: 10 }}
-                        axisLine={false}
-                        tickLine={false}
-                        minTickGap={20}
-                      />
-                      <YAxis
-                        width={44}
-                        tick={{ fontSize: 10 }}
-                        tickFormatter={(value) =>
-                          Intl.NumberFormat("tr", {
-                            notation: "compact",
-                          }).format(value)
-                        }
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <Tooltip
-                        formatter={(value) => [
-                          format.format(Number(value)),
-                          "Kayıt",
-                        ]}
-                      />
-                      <Area
-                        dataKey="count"
-                        type="linear"
-                        stroke="#467652"
-                        fill="#dce8ce"
-                        strokeWidth={2}
-                        isAnimationActive={false}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-                <details className="mt-3 rounded-xl border border-[#09352e]/10">
-                  <summary className="cursor-pointer p-3 text-xs font-medium">
-                    Dönem tablosunu göster
-                  </summary>
-                  <div className="max-h-64 overflow-auto">
-                    <table className="w-full text-xs">
-                      <caption className="sr-only">
-                        Dönemlere göre kayıt sayıları
-                      </caption>
-                      <thead>
-                        <tr>
-                          <th className="px-4 py-2 text-left">
-                            {tab === "months" ? "Ay" : "Yıl"}
-                          </th>
-                          <th className="px-4 py-2 text-right">Kayıt</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {timeline.map((row) => (
-                          <tr
-                            key={row.name}
-                            className="border-t border-[#09352e]/5"
-                          >
-                            <td className="px-4 py-2">{row.name}</td>
-                            <td className="px-4 py-2 text-right tabular-nums">
-                              {format.format(row.count)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </details>
-              </>
-            ) : (
-              <p className="mt-4 text-sm text-[#71807e]">
-                Bu dönem için kayıt verisi bulunmuyor.
-              </p>
-            )}
-          </div>
-          <footer className="space-y-2 border-t border-[#09352e]/10 pt-4 text-[11px] leading-5 text-[#71807e]">
-            <p>
-              Grafikler gözlem kayıtlarını gösterir. Gözlem yoğunluğu ve veri
-              paylaşımı bölgelere göre değiştiğinden kayıt sayıları türün
-              doğadaki bolluğunu veya popülasyon artışını ölçmez.
-            </p>
-            <p>
-              Otomatik veride koordinatlı, coğrafi sorunu işaretlenmemiş ve
-              bulunma durumu PRESENT olan GBIF kayıtları kullanılır. Ülke ve
-              tarih bilgisi eksik kayıtlar ilgili grafiğe dahil olmaz. Türkiye
-              için il dağılımı bu özette yer almaz.
-            </p>
-            {data.snapshot?.state === "ready" && (
-              <p>
-                Veri tarihi{" "}
-                {new Date(data.snapshot.fetchedAt).toLocaleDateString("tr-TR")}.
-                Kaynak bağlantısında kullanılan filtreleri ve kayıtların veri
-                seti/lisans ayrıntılarını görebilirsin.
-              </p>
-            )}
-            {Object.keys(data.overrides).length > 0 && (
-              <p>
-                Düzenlendi işaretli alanlar gönderi sahibi veya admin tarafından
-                girilmiştir.
-              </p>
-            )}
-            {data.snapshot?.descriptionSource && (
-              <p>
-                Tür açıklamasının kaynağı Vikipedi katkıda bulunanlarıdır. Metin
-                CC BY-SA koşullarıyla sunulur. Düzenlendi işareti açıklama
-                üzerinde sonradan değişiklik yapıldığını belirtir.{" "}
-                <a
-                  className="underline underline-offset-4"
-                  href={data.snapshot.descriptionSource.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {data.snapshot.descriptionSource.title} · kaynak ve katkı
-                  geçmişi ↗
-                </a>{" "}
-                ·{" "}
-                <a
-                  className="underline underline-offset-4"
-                  href="https://creativecommons.org/licenses/by-sa/4.0/deed.tr"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Lisans
-                </a>
-              </p>
-            )}
-            {data.snapshot?.taxonKey && (
+          {data.snapshot?.descriptionSource && (
+            <p className="mt-5 border-t border-[#09352e]/10 pt-3 text-[11px] leading-5 text-[#71807e]">
+              Açıklama · Vikipedi katkıda bulunanları ·{" "}
               <a
-                className="inline-block underline underline-offset-4"
-                href={`https://www.gbif.org/occurrence/search?taxon_key=${data.snapshot.taxonKey}&occurrence_status=PRESENT&has_coordinate=true&has_geospatial_issue=false`}
+                className="underline underline-offset-4"
+                href={data.snapshot.descriptionSource.url}
                 target="_blank"
                 rel="noreferrer"
               >
-                GBIF ve veri yayıncıları · gözlem kayıtlarını aç ↗
+                {data.snapshot.descriptionSource.title}
+              </a>{" "}
+              ·{" "}
+              <a
+                className="underline underline-offset-4"
+                href="https://creativecommons.org/licenses/by-sa/4.0/deed.tr"
+                target="_blank"
+                rel="noreferrer"
+              >
+                CC BY-SA 4.0
               </a>
-            )}
-          </footer>
-        </div>
+            </p>
+          )}
+        </>
       )}
     </section>
+  );
+  const statistics = data ? (
+    <>
+      <section
+        className="species-panel species-distribution"
+        aria-label="Coğrafi gözlem kayıtları"
+      >
+        <header className="species-panel-heading">
+          <Globe2 size={20} strokeWidth={1.6} />
+          <div>
+            <h2 className="font-serif text-2xl">Coğrafi dağılım</h2>
+            <p className="mt-1 text-xs text-[#71807e]">
+              En çok kayıt bulunan ülkeler ve bölgeler
+            </p>
+          </div>
+        </header>
+        <div className="species-metrics">
+          <div>
+            <p>
+              Gözlem kaydı
+              <CustomMark overrides={data.overrides} field="total" />
+            </p>
+            <strong>{hasTotal ? format.format(fields!.total) : "—"}</strong>
+          </div>
+          <div>
+            <p>En çok kayıt</p>
+            <strong className="species-region">
+              {countries[0]?.name || "—"}
+            </strong>
+          </div>
+        </div>
+        <CustomMark overrides={data.overrides} field="countries" />
+        {countries.length ? (
+          <>
+            <div
+              className="mt-4 min-w-0 w-full"
+              style={{ height: Math.max(200, countries.length * 32 + 40) }}
+              aria-hidden="true"
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={countries}
+                  layout="vertical"
+                  margin={{ left: 0, right: 16, top: 14, bottom: 10 }}
+                >
+                  <CartesianGrid horizontal={false} stroke="#e6ebe1" />
+                  <XAxis
+                    type="number"
+                    tickFormatter={(value) =>
+                      Intl.NumberFormat("tr", { notation: "compact" }).format(
+                        value,
+                      )
+                    }
+                    tick={{ fontSize: 10, fill: "#71807e" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={116}
+                    interval={0}
+                    tickMargin={8}
+                    tickFormatter={(value) =>
+                      String(value).length > 19
+                        ? String(value).slice(0, 18) + "…"
+                        : String(value)
+                    }
+                    tick={{ fontSize: 11, fill: "#50665d" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: 12,
+                      border: "1px solid #dce5dc",
+                      fontSize: 12,
+                    }}
+                    formatter={(value) => [
+                      format.format(Number(value)),
+                      "Kayıt",
+                    ]}
+                    cursor={{ fill: "#edf2e7" }}
+                  />
+                  <Bar
+                    dataKey="count"
+                    fill="#4d7e59"
+                    radius={[0, 5, 5, 0]}
+                    isAnimationActive={false}
+                    maxBarSize={16}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <details className="species-data-table">
+              <summary>
+                Bölge tablosunu göster
+                <ChevronDown size={14} />
+              </summary>
+              <table>
+                <caption className="sr-only">
+                  Bölgelere göre gözlem kayıtları
+                </caption>
+                <thead>
+                  <tr>
+                    <th>Ülke / bölge</th>
+                    <th>Kayıt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {countries.map((row) => (
+                    <tr key={row.name}>
+                      <td>{row.name}</td>
+                      <td>{format.format(row.count)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          </>
+        ) : (
+          <p className="species-empty">Bölgesel kayıt verisi bulunmuyor.</p>
+        )}
+      </section>
+      <TimelineCard
+        title="Aylık gözlem kayıtları"
+        subtitle="Tüm yıllardaki kayıtların aylara göre toplamı"
+        rows={months}
+        field="months"
+        overrides={data.overrides}
+      />
+      <TimelineCard
+        title="Yıllık gözlem kayıtları"
+        subtitle="En çok kayıt bulunan en fazla 40 yıl, tarih sırasıyla"
+        rows={years}
+        field="years"
+        overrides={data.overrides}
+      />
+    </>
+  ) : !query.isError ? (
+    <div
+      className="species-panel h-80 animate-pulse bg-[#eaf0e6]"
+      role="status"
+      aria-label="Grafikler hazırlanıyor"
+    />
+  ) : null;
+  return (
+    <div className={observation ? "species-detail" : "species-standalone"}>
+      <div className="species-detail-layout">
+        <div className="species-detail-main">
+          {observation}
+          {overview}
+        </div>
+        <aside
+          className="species-detail-analytics"
+          aria-label="Gözlem istatistikleri"
+        >
+          {statistics}
+        </aside>
+      </div>
+    </div>
   );
 }

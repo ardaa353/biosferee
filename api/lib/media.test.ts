@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cloudAssetUrl,
+  signedImageUpload,
   cloudPublicId,
   cloudResourceType,
   isCloudinaryMediaUrl,
@@ -25,5 +26,27 @@ describe("Photo and video compatibility", () => {
     const url = "https://res.cloudinary.com/demo/video/upload/v1/clip.mov";
     expect(videoSource(url)).toContain("vc_h264,ac_aac/v1/clip.mp4");
     expect(videoPoster(url)).toContain("so_0,c_limit,w_720,q_auto/v1/clip.jpg");
+  });
+});
+
+afterEach(() => vi.unstubAllEnvs());
+describe("video delivery preparation", () => {
+  it("prepares the same MP4 and poster transforms used by the existing player", () => {
+    vi.stubEnv("CLOUDINARY_API_KEY", "test-key");
+    vi.stubEnv("CLOUDINARY_API_SECRET", "test-secret");
+    const upload = signedImageUpload("biosfere/posts/clip", "video");
+    const url = "https://res.cloudinary.com/demo/video/upload/v1/clip.mov";
+    const parts = upload.fields.eager.split("|");
+    expect(parts).toHaveLength(2);
+    expect(parts[0]).toBe(
+      videoSource(url).split("/video/upload/")[1].split("/v1/")[0] + "/mp4",
+    );
+    expect(parts[1]).toBe(
+      videoPoster(url).split("/video/upload/")[1].split("/v1/")[0] + "/jpg",
+    );
+    expect(upload.fields.eager_async).toBe("false");
+    expect(
+      signedImageUpload("biosfere/posts/photo").fields.eager,
+    ).toBeUndefined();
   });
 });

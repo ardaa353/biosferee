@@ -1,3 +1,4 @@
+import { VIDEO_PLAYBACK_TRANSFORM, VIDEO_POSTER_TRANSFORM } from "../../contracts/media";
 import { createHash } from "node:crypto";
 
 function config() {
@@ -47,9 +48,13 @@ export function signCloudParameters(parameters: Record<string, string>) {
   const signed = Object.keys(parameters).sort().map(key => key + "=" + parameters[key]).join("&");
   return createHash("sha256").update(signed + c.apiSecret).digest("hex");
 }
-export function signedImageUpload(publicId: string, type: "image" | "video" = "image") {
+export function signedImageUpload(publicId: string, type: "image" | "video" = "image"): {url: string; fields: Record<string,string>} {
   const c = requireCloudinary();
-  const parameters = { public_id: publicId, timestamp: String(Math.floor(Date.now() / 1000)), overwrite: "true" };
+  const parameters: Record<string,string> = { public_id: publicId, timestamp: String(Math.floor(Date.now() / 1000)), overwrite: "true" };
+  if (type === "video") {
+    parameters.eager = VIDEO_PLAYBACK_TRANSFORM + "/mp4|" + VIDEO_POSTER_TRANSFORM + "/jpg";
+    parameters.eager_async = "false";
+  }
   return { url: "https://api.cloudinary.com/v1_1/" + encodeURIComponent(c.cloudName) + "/" + type + "/upload", fields: { ...parameters, api_key: c.apiKey, signature: signCloudParameters(parameters) } };
 }
 export async function probeCloudinary() {

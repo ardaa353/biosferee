@@ -67,11 +67,27 @@ export default function PostDetailPage() {
     );
   const isUnknown = post.data.status === "unknown";
   return (
-    <div className="mx-auto max-w-3xl">
-      <PostCard post={post.data} priority />
-      <Suspense fallback={<div className="mt-8 h-40 animate-pulse rounded-2xl bg-[#edf2e7]" aria-label="Tür bilgileri yükleniyor" />}><SpeciesInsights key={postId} postId={postId} authorId={post.data.authorId} /></Suspense>
+    <div className="mx-auto w-full max-w-[1440px]">
+      <Suspense
+        fallback={
+          <div className="grid items-start gap-6 xl:grid-cols-2">
+            <PostCard post={post.data} priority detail />
+            <div
+              className="h-80 animate-pulse rounded-2xl bg-[#edf2e7]"
+              aria-label="Tür bilgileri yükleniyor"
+            />
+          </div>
+        }
+      >
+        <SpeciesInsights
+          key={postId}
+          postId={postId}
+          authorId={post.data.authorId}
+          observation={<PostCard post={post.data} priority detail />}
+        />
+      </Suspense>
       {isUnknown && (
-        <section className="mt-8">
+        <section className="mt-6 rounded-2xl border border-[#09352e]/10 bg-white p-5 sm:p-7">
           <div className="flex flex-col justify-between gap-4 border-b border-[#09352e]/15 pb-5 sm:flex-row sm:items-center">
             <div>
               <p className="font-mono text-[11px] uppercase tracking-[.14em] text-[#007f24]">
@@ -223,7 +239,7 @@ export default function PostDetailPage() {
         </section>
       )}
       {!isUnknown && (
-        <section className="mt-8">
+        <section className="mt-6 rounded-2xl border border-[#09352e]/10 bg-white p-5 sm:p-7">
           <h2 className="font-serif text-2xl">
             {trText("Sistematik sınıflandırma")}
           </h2>

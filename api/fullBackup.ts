@@ -145,7 +145,7 @@ export function registerFullBackup(app: Hono<{Bindings: HttpBindings}>) {
           const upload = signedImageUpload('biosfere/restored/' + restoreId + '/' + index, media.type);
           const form = new FormData(); for (const [key, value] of Object.entries(upload.fields)) form.set(key, value);
           form.set('file', blobs.get(media.path)!, 'asset');
-          const response = await fetch(upload.url, {method: 'POST', body: form, signal: AbortSignal.timeout(120000)});
+          const response = await fetch(upload.url, {method: 'POST', body: form, signal: AbortSignal.timeout(media.type === 'video' ? 600000 : 120000)});
           const result = await response.json() as {secure_url?: string};
           if (!response.ok || !result.secure_url || !isCloudinaryMediaUrl(result.secure_url)) throw new Error('Medya geri yüklenemedi; veritabanı değiştirilmedi.');
           replacements.set(media.url, result.secure_url);

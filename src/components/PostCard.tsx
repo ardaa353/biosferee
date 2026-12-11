@@ -33,10 +33,12 @@ function PostCard({
   post,
   compact = false,
   priority = false,
+  detail = false,
 }: {
   post: BioPost;
   compact?: boolean;
   priority?: boolean;
+  detail?: boolean;
 }) {
   const [reporting, setReporting] = useState(false);
   const [optimisticLike, setOptimisticLike] = useState<{
@@ -168,9 +170,13 @@ function PostCard({
     !!currentUser &&
     (String(currentUser.id) === String(post.author.id) ||
       currentUser.role === "admin");
+  const Title = detail ? "h1" : "h2";
   return (
     <article
-      className="observation-card overflow-hidden rounded-2xl border border-[#09352e]/10 bg-white p-4 shadow-[0_2px_8px_rgba(15,50,35,0.025)] sm:p-6"
+      className={
+        "observation-card min-w-0 overflow-hidden rounded-2xl border border-[#09352e]/10 bg-white p-4 shadow-[0_2px_8px_rgba(15,50,35,0.025)] sm:p-6" +
+        (detail ? " lg:rounded-[1.25rem]" : "")
+      }
       id={"gonderi-" + post.id}
     >
       <header className="mb-4 flex items-center gap-3">
@@ -263,6 +269,7 @@ function PostCard({
 
       <PhotoGallery
         priority={priority}
+        detail={detail}
         images={post.images}
         alt={
           (getLocale() === "en"
@@ -288,13 +295,13 @@ function PostCard({
           </div>
 
           <Link to={"/gonderi/" + post.id}>
-            <h2 className="font-serif text-3xl leading-tight tracking-[-.6px] hover:underline">
+            <Title className="font-serif text-3xl leading-tight tracking-[-.6px] hover:underline">
               {post.status === "unknown" ? (
                 trText("Bu canlıyı tanıyor musun?")
               ) : (
                 <CommonName taxon={post} />
               )}
-            </h2>
+            </Title>
 
             {post.species && post.commonName && (
               <p className="mt-0.5 font-serif text-lg italic text-[#50665d]">
@@ -398,11 +405,13 @@ function PostCard({
           <Share2 size={16} />
           {trText("Paylaş")}
         </button>
-        <Link to={"/gonderi/" + post.id} className={secondaryButton}>
-          {post.status === "unknown"
-            ? trText("Türü şu olabilir")
-            : trText("Gözlemi aç")}
-        </Link>
+        {!detail && (
+          <Link to={"/gonderi/" + post.id} className={secondaryButton}>
+            {post.status === "unknown"
+              ? trText("Türü şu olabilir")
+              : trText("Gözlemi aç")}
+          </Link>
+        )}
       </div>
 
       {message && (
