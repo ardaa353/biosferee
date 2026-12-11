@@ -15,7 +15,14 @@ export default function TranslatedContent({
   text,
   className = "",
 }: {
-  kind: "post" | "suggestion" | "bio" | "report";
+  kind:
+    | "post"
+    | "suggestion"
+    | "bio"
+    | "report"
+    | "insight-summary"
+    | "insight-habitat"
+    | "insight-notes";
   id: number;
   text: string;
   className?: string;

@@ -52,19 +52,28 @@ const dictionary = messages as Record<string, string>;
 const originals = new Map(
   Object.entries(dictionary).map(([tr, en]) => [en, tr]),
 );
-const templates = Object.entries(dictionary)
-  .filter(([key]) => /\{\d+\}/.test(key))
-  .map(([tr, en]) => ({
-    tr,
-    en,
+function messagePattern(message: string) {
+  return {
+    slots: Array.from(message.matchAll(/\{(\d+)\}/g), (match) =>
+      Number(match[1]),
+    ),
     pattern: new RegExp(
       "^" +
-        tr
+        message
           .split(/\{\d+\}/)
           .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
           .join("([\\s\\S]*?)") +
         "$",
     ),
+  };
+}
+const templates = Object.entries(dictionary)
+  .filter(([key]) => /\{\d+\}/.test(key))
+  .map(([tr, en]) => ({
+    tr,
+    en,
+    forward: messagePattern(tr),
+    reverse: messagePattern(en),
   }));
 export function t(text: string | number, values?: readonly unknown[]): string {
   if (typeof text === "number") return String(text);
@@ -74,13 +83,17 @@ export function t(text: string | number, values?: readonly unknown[]): string {
     : (originals.get(normalized) ?? normalized);
   let translated =
     locale === "en" ? (dictionary[original] ?? original) : original;
-  if (locale === "en" && translated === original && !values) {
+  if (translated === original && !values) {
     for (const template of templates) {
-      const match = normalized.match(template.pattern);
+      const matcher = locale === "en" ? template.forward : template.reverse;
+      const match = normalized.match(matcher.pattern);
       if (match) {
-        translated = template.en.replace(
+        const replacements = new Map(
+          matcher.slots.map((slot, index) => [slot, match[index + 1]]),
+        );
+        translated = (locale === "en" ? template.en : template.tr).replace(
           /\{(\d+)\}/g,
-          (_, index) => match[Number(index) + 1] ?? "",
+          (_, index) => replacements.get(Number(index)) ?? "",
         );
         break;
       }

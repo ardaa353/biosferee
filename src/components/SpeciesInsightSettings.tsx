@@ -1,3 +1,4 @@
+import { t as trText, useLocale, localeTag } from "@/lib/i18n";
 import { useState } from "react";
 import { Database, Settings2 } from "lucide-react";
 import { trpc } from "@/providers/trpc";
@@ -6,6 +7,10 @@ import { errorMessage } from "@/lib/utils";
 import type { InsightSettings } from "../../contracts/speciesInsights";
 
 export default function SpeciesInsightSettings() {
+  useLocale();
+  const format = new Intl.NumberFormat(localeTag(), {
+    maximumFractionDigits: 1,
+  });
   const query = trpc.speciesInsights.settings.useQuery(undefined, {
     staleTime: 60000,
   });
@@ -13,7 +18,7 @@ export default function SpeciesInsightSettings() {
   const [message, setMessage] = useState("");
   const save = trpc.speciesInsights.saveSettings.useMutation({
     onSuccess: async () => {
-      setMessage("Tür verisi ayarları kaydedildi.");
+      setMessage(trText("Tür verisi ayarları kaydedildi."));
       setDraft(undefined);
       await query.refetch();
     },
@@ -23,23 +28,24 @@ export default function SpeciesInsightSettings() {
     <section className="my-6 rounded-xl border border-[#09352e]/15 bg-[#f6f8f3] p-5">
       <h2 className="flex items-center gap-2 font-serif text-2xl">
         <Settings2 size={21} />
-        Tür bilgileri ve grafikler
+        {trText("Tür bilgileri ve grafikler")}
       </h2>
       <p className="mt-2 text-sm leading-6 text-[#50665d]">
-        İlk açılışta bulunan tür verileri her gönderinin kendi veritabanı
-        kaydına sıkıştırılarak saklanır. Sonraki ziyaretler kayıtlı bilgileri
-        kullanır. Kaydedilmiş başarılı verilerin süresi dolmaz. Gönderi sahibi
-        ve admin düzenleme yapabilir.
+        {trText(
+          "İlk açılışta bulunan tür verileri her gönderinin kendi veritabanı kaydına sıkıştırılarak saklanır. Sonraki ziyaretler kayıtlı bilgileri kullanır. Kaydedilmiş başarılı verilerin süresi dolmaz. Gönderi sahibi ve admin düzenleme yapabilir.",
+        )}
       </p>
       {!settings ? (
         <p className="mt-4 text-sm">
-          {query.isError ? "Ayarlar yüklenemedi." : "Ayarlar yükleniyor…"}
+          {query.isError
+            ? trText("Ayarlar yüklenemedi.")
+            : trText("Ayarlar yükleniyor…")}
           {query.isError && (
             <button
               onClick={() => void query.refetch()}
               className={`${secondaryButton} ml-3`}
             >
-              Tekrar dene
+              {trText("Tekrar dene")}
             </button>
           )}
         </p>
@@ -61,10 +67,10 @@ export default function SpeciesInsightSettings() {
                 setDraft({ ...settings, enabled: event.target.checked })
               }
             />
-            Eksik tür verilerini otomatik tamamla
+            {trText("Eksik tür verilerini otomatik tamamla")}
           </label>
           <label className="block max-w-sm text-sm">
-            Günlük dış istek bütçesi
+            {trText("Günlük dış istek bütçesi")}
             <input
               required
               className={`${inputClass} mt-2`}
@@ -87,33 +93,39 @@ export default function SpeciesInsightSettings() {
           <div className="rounded-lg border border-[#09352e]/10 bg-white p-4 text-xs leading-6 text-[#50665d]">
             <p className="flex items-center gap-2">
               <Database size={14} />
-              {query.data?.storedPosts || 0} gönderi kaydı ·{" "}
-              {((query.data?.storedBytes || 0) / 1024).toFixed(1)} KiB
-              sıkıştırılmış içerik
+              {trText("{0} gönderi kaydı · {1} KiB sıkıştırılmış içerik", [
+                format.format(query.data?.storedPosts || 0),
+                format.format((query.data?.storedBytes || 0) / 1024),
+              ])}
             </p>
             <p>
-              Bugün ayrılan istek bütçesi {query.data?.used || 0} /{" "}
-              {query.data?.settings.dailyLimit}. Yeni kaynak sorgusu için en
-              fazla üç istek ayrılır. Gün UTC 00.00'da yenilenir.
+              {trText(
+                "Bugün ayrılan istek bütçesi {0} / {1}. Yeni kaynak sorgusu için en fazla üç istek ayrılır. Gün UTC 00.00’da yenilenir.",
+                [
+                  format.format(query.data?.used || 0),
+                  format.format(query.data?.settings.dailyLimit || 0),
+                ],
+              )}
             </p>
             <p>
-              Tür açıklaması, grafik toplamları ve düzenlemeler tek
-              sıkıştırılmış kayıtta saklanır. İçerik gönderi başına en fazla 8
-              KiB olabilir. Veritabanı satır ve indekslerinin ayrıca depolama
-              payı vardır. Ham gözlem kayıtları saklanmaz.
+              {trText(
+                "Tür açıklaması, grafik toplamları ve düzenlemeler tek sıkıştırılmış kayıtta saklanır. İçerik gönderi başına en fazla 8 KiB olabilir. Veritabanı satır ve indekslerinin ayrıca depolama payı vardır. Ham gözlem kayıtları saklanmaz.",
+              )}
             </p>
             <p>
-              Tür verileri, düzenlemeler ve bu ayarlar tam site yedeğine
-              dahildir. Gönderi aktarımı da gönderilerin tür bilgilerini ve
-              düzenlemelerini taşır.
+              {trText(
+                "Tür verileri, düzenlemeler ve bu ayarlar tam site yedeğine dahildir. Gönderi aktarımı da gönderilerin tür bilgilerini ve düzenlemelerini taşır.",
+              )}
             </p>
           </div>
           <button className={buttonClass} disabled={save.isPending}>
-            {save.isPending ? "Kaydediliyor…" : "Ayarları kaydet"}
+            {save.isPending
+              ? trText("Kaydediliyor…")
+              : trText("Ayarları kaydet")}
           </button>
           {(message || save.error) && (
             <p role="status" className="text-sm">
-              {save.error ? errorMessage(save.error) : message}
+              {save.error ? errorMessage(save.error) : trText(message)}
             </p>
           )}
         </form>

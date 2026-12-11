@@ -221,7 +221,9 @@ export default function VideoPlayer({
           type="button"
           className="grid h-11 w-11 place-items-center rounded-full hover:bg-white/15"
           onClick={() => void toggle()}
-          aria-label={playing ? "Videoyu duraklat" : trText("Videoyu oynat")}
+          aria-label={
+            playing ? trText("Videoyu duraklat") : trText("Videoyu oynat")
+          }
         >
           {playing ? <Pause size={20} /> : <Play size={20} />}
         </button>

@@ -6,7 +6,12 @@ import {
   videoContentType,
 } from "../../contracts/media";
 vi.mock("./photos", () => ({ photoAccept: "image/*", preparePhoto: vi.fn() }));
-vi.mock("./i18n", () => ({ t: (value: string) => value }));
+vi.mock("./i18n", () => ({
+  t: (value: string, values?: unknown[]) =>
+    value.replace(/\{(\d+)\}/g, (_, index) =>
+      String(values?.[Number(index)] ?? ""),
+    ),
+}));
 const fetcher = vi.fn();
 const signed = {
   url: "https://api.cloudinary.com/v1_1/example/video/upload",

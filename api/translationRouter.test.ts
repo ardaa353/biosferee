@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
-  rows: [] as { text: string }[],
+  rows: [] as Record<string, unknown>[],
   database: vi.fn(),
   translate: vi.fn(async (text: string) => ({
     text: "Translated: " + text,
@@ -11,6 +11,12 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("./queries/connection", () => ({ getDb: mocks.database }));
 vi.mock("./lib/translation", () => ({ translateContent: mocks.translate }));
+vi.mock("./lib/speciesInsightStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./lib/speciesInsightStore")>()),
+  prepareSpeciesInsights: vi.fn(async () => {}),
+}));
+import { packInsights, insightTaxonKey } from "./lib/speciesInsightStore";
+import { emptyInsightFields } from "../contracts/speciesInsights";
 import { translationRouter } from "./translationRouter";
 import type { User } from "../db/schema";
 function caller(user?: User) {
@@ -72,5 +78,50 @@ describe("Çeviri erişimi", () => {
       undefined,
     );
     expect(result.original).toBe("Özgün gözlem notu.");
+  });
+  it("translates only the current saved species field and requests persistent server caching", async () => {
+    const snapshot = {
+      state: "ready" as const,
+      scientificName: "Panthera leo",
+      fetchedAt: new Date().toISOString(),
+      fields: { ...emptyInsightFields, summary: "Özgün tür bilgisi." },
+    };
+    mocks.rows = [
+      {
+        species: "Panthera leo",
+        kingdom: "Animalia",
+        cacheKey: insightTaxonKey("Panthera leo", "Animalia"),
+        payload: packInsights({
+          snapshot,
+          overrides: { summary: "Düzenlenmiş tür bilgisi." },
+        }),
+      },
+    ];
+    const result = await caller().get({
+      kind: "insight-summary",
+      id: 7,
+      target: "en",
+      preferClient: true,
+    });
+    expect(result.original).toBe("Düzenlenmiş tür bilgisi.");
+    expect(mocks.translate).toHaveBeenCalledWith(
+      "Düzenlenmiş tür bilgisi.",
+      "en",
+      false,
+    );
+  });
+  it("does not expose saved species data belonging to a different taxon", async () => {
+    mocks.rows = [
+      {
+        species: "Panthera leo",
+        kingdom: "Animalia",
+        cacheKey: insightTaxonKey("Panthera tigris", "Animalia"),
+        payload: null,
+      },
+    ];
+    await expect(
+      caller().get({ kind: "insight-notes", id: 7, target: "en" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(mocks.translate).not.toHaveBeenCalled();
   });
 });

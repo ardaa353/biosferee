@@ -637,7 +637,7 @@ export function ObservationForm({ initial }: { initial?: BioPost }) {
               aria-live="polite"
               className="rounded-lg border border-[#007f24]/20 bg-[#85c093]/10 p-4 text-sm text-[#007f24]"
             >
-              {uploadProgress}
+              {trText(uploadProgress)}
             </p>
           )}
 

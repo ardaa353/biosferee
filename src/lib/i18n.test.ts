@@ -36,4 +36,21 @@ describe("Dil seçimi", () => {
     setAccountLanguage("tr");
     expect(t("Save changes")).toBe("Değişiklikleri Kaydet");
   });
+  it("translates species forms, chart labels and saved status messages in both directions", () => {
+    setAccountLanguage("en");
+    expect(t("Tür bilgilerini düzenle")).toBe("Edit species information");
+    expect(t("Ülke / bölge kayıtları")).toBe("Country / region records");
+    expect(t("Coğrafi dağılım")).toBe("Geographic distribution");
+    expect(t("Tüm alanlarda otomatik veriyi kullan")).toBe(
+      "Use source data for all fields",
+    );
+    expect(t("Video yükleniyor · %{0}", [75])).toBe("Uploading video · 75%");
+    expect(t("Video yükleniyor · %75")).toBe("Uploading video · 75%");
+    setAccountLanguage("tr");
+    expect(t("Edit species information")).toBe("Tür bilgilerini düzenle");
+    expect(t("Uploading video · 75%")).toBe("Video yükleniyor · %75");
+    expect(t("Species data settings saved.")).toBe(
+      "Tür verisi ayarları kaydedildi.",
+    );
+  });
 });

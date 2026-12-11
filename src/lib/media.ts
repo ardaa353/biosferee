@@ -230,9 +230,10 @@ async function sendVideo(
       progress(
         trText(
           lastChunk
-            ? "Video tamamlanıyor ve oynatım için hazırlanıyor · %"
-            : "Video yükleniyor · %",
-        ) + Math.round((start / file.size) * 100),
+            ? "Video tamamlanıyor ve oynatım için hazırlanıyor · %{0}"
+            : "Video yükleniyor · %{0}",
+          [Math.round((start / file.size) * 100)],
+        ),
       );
       try {
         const body = new FormData();
@@ -272,7 +273,9 @@ async function sendVideo(
         session.offset = end;
         session.result = result;
         progress(
-          trText("Video yükleniyor · %") + Math.round((end / file.size) * 100),
+          trText("Video yükleniyor · %{0}", [
+            Math.round((end / file.size) * 100),
+          ]),
         );
         break;
       } catch (error) {

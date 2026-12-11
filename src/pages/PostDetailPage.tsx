@@ -74,7 +74,7 @@ export default function PostDetailPage() {
             <PostCard post={post.data} priority detail />
             <div
               className="h-80 animate-pulse rounded-2xl bg-[#edf2e7]"
-              aria-label="Tür bilgileri yükleniyor"
+              aria-label={trText("Tür bilgileri yükleniyor")}
             />
           </div>
         }

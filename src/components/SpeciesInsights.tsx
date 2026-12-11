@@ -1,3 +1,5 @@
+import TranslatedContent from "./TranslatedContent";
+import { t as trText, useLocale, localeTag, getLocale } from "@/lib/i18n";
 import "./SpeciesInsights.css";
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../api/router";
@@ -33,24 +35,12 @@ import {
   type InsightOverrides,
 } from "../../contracts/speciesInsights";
 
-const format = new Intl.NumberFormat("tr-TR");
-const regions = new Intl.DisplayNames(["tr"], { type: "region" });
+const regionNames = {
+  tr: new Intl.DisplayNames(["tr"], { type: "region" }),
+  en: new Intl.DisplayNames(["en"], { type: "region" }),
+};
 const countryName = (name: string) =>
-  /^[A-Z]{2}$/.test(name) ? regions.of(name) || name : name;
-const monthNames = [
-  "Oca",
-  "Şub",
-  "Mar",
-  "Nis",
-  "May",
-  "Haz",
-  "Tem",
-  "Ağu",
-  "Eyl",
-  "Eki",
-  "Kas",
-  "Ara",
-];
+  /^[A-Z]{2}$/.test(name) ? regionNames[getLocale()].of(name) || name : name;
 const labels: Record<keyof InsightFields, string> = {
   summary: "Tür hakkında",
   habitat: "Yaşam alanı",
@@ -67,7 +57,7 @@ function draftFrom(fields: InsightFields): Draft {
     ...fields,
     total: String(fields.total),
     countries: fields.countries
-      .map((row) => `${countryName(row.name)} | ${row.count}`)
+      .map((row) => `${row.name} | ${row.count}`)
       .join("\n"),
     months: fields.months
       .map((row) => `${row.month} | ${row.count}`)
@@ -84,7 +74,9 @@ function parseRows(value: string) {
       const parts = line.split("|").map((part) => part.trim());
       if (parts.length !== 2 || !parts[0] || !/^\d+$/.test(parts[1]))
         throw new Error(
-          "Her satırı ad veya dönem | kayıt sayısı biçiminde yazın. Sayılar sıfır veya pozitif tam sayı olmalı.",
+          trText(
+            "Her satırı ad veya dönem | kayıt sayısı biçiminde yazın. Sayılar sıfır veya pozitif tam sayı olmalı.",
+          ),
         );
       return { name: parts[0], count: Number(parts[1]) };
     });
@@ -105,14 +97,18 @@ function buildOverrides(draft: Draft, selected: Set<keyof InsightFields>) {
       }));
     else if (field === "total") {
       if (!/^\d+$/.test(draft.total))
-        throw new Error("Toplam kayıt sıfır veya pozitif tam sayı olmalı.");
+        throw new Error(
+          trText("Toplam kayıt sıfır veya pozitif tam sayı olmalı."),
+        );
       value.total = Number(draft.total);
     } else value[field] = draft[field];
   }
   const parsed = insightOverridesSchema.safeParse(value);
   if (!parsed.success)
     throw new Error(
-      "Alanları kontrol edin. En fazla 12 ülke, 12 ay ve 40 yıl ekleyebilirsiniz. Ay 1–12, yıl 1600–2200 aralığında olmalı. Yinelenen satır bulunmamalı. Metin uzunluğu veya toplam 8 KiB sınırı aşılmış olabilir.",
+      trText(
+        "Alanları kontrol edin. En fazla 12 ülke, 12 ay ve 40 yıl ekleyebilirsiniz. Ay 1–12, yıl 1600–2200 aralığında olmalı. Yinelenen satır bulunmamalı. Metin uzunluğu veya toplam 8 KiB sınırı aşılmış olabilir.",
+      ),
     );
   return parsed.data;
 }
@@ -157,25 +153,29 @@ function Editor({
       className="border-t border-[#09352e]/10 bg-[#f6f8f3] p-5 sm:p-7"
     >
       <div className="flex items-center justify-between gap-4">
-        <h3 className="font-serif text-2xl">Tür bilgilerini düzenle</h3>
+        <h3 className="font-serif text-2xl">
+          {trText("Tür bilgilerini düzenle")}
+        </h3>
         <button
           type="button"
           onClick={close}
           disabled={save.isPending}
-          aria-label="Düzenlemeyi kapat"
+          aria-label={trText("Düzenlemeyi kapat")}
           className={secondaryButton}
         >
           <X size={16} />
         </button>
       </div>
       <p className="mt-2 text-sm leading-6 text-[#50665d]">
-        Değiştireceğin alanları seç. Seçimi kaldırılan alan otomatik kaynağı
-        kullanır. Düzenlemeler bu gönderiye aittir.
+        {trText(
+          "Değiştireceğin alanları seç. Seçimi kaldırılan alan otomatik kaynağı kullanır. Düzenlemeler bu gönderiye aittir.",
+        )}
       </p>
       {data.overridesForOtherTaxon && (
         <p className="mt-3 text-sm text-amber-800">
-          Tür adı değiştiği için önceki türe ait düzenlemeler gösterilmiyor.
-          Buradan güncel tür için yeni bilgiler kaydedebilirsin.
+          {trText(
+            "Tür adı değiştiği için önceki türe ait düzenlemeler gösterilmiyor. Buradan güncel tür için yeni bilgiler kaydedebilirsin.",
+          )}
         </p>
       )}
       <div className="mt-5 space-y-5">
@@ -197,11 +197,11 @@ function Editor({
                     })
                   }
                 />
-                {labels[field]}
+                {trText(labels[field])}
               </label>
               {field === "total" ? (
                 <input
-                  aria-label={labels[field]}
+                  aria-label={trText(labels[field])}
                   className={inputClass}
                   type="number"
                   min="0"
@@ -214,7 +214,7 @@ function Editor({
                 />
               ) : (
                 <textarea
-                  aria-label={labels[field]}
+                  aria-label={trText(labels[field])}
                   className={`${inputClass} disabled:opacity-50`}
                   rows={
                     ["countries", "months", "years"].includes(field) ? 5 : 3
@@ -236,10 +236,16 @@ function Editor({
               {["countries", "months", "years"].includes(field) && (
                 <p className="mt-1 text-xs text-[#50665d]">
                   {field === "countries"
-                    ? "Her satırda Türkiye | 120 gibi bir bölge ve sayı. En fazla 12 satır."
+                    ? trText(
+                        "Her satırda ülke kodu veya ad | sayı yazın. Örnek TR | 120. En fazla 12 satır.",
+                      )
                     : field === "months"
-                      ? "Her satırda 1 | 120 gibi ay numarası ve sayı. Aylar 1–12."
-                      : "Her satırda 2025 | 120 gibi yıl ve sayı. En fazla 40 satır."}
+                      ? trText(
+                          "Her satırda 1 | 120 gibi ay numarası ve sayı. Aylar 1–12.",
+                        )
+                      : trText(
+                          "Her satırda 2025 | 120 gibi yıl ve sayı. En fazla 40 satır.",
+                        )}
                 </p>
               )}
             </div>
@@ -248,13 +254,15 @@ function Editor({
       </div>
       {(error || save.error) && (
         <p role="alert" className="mt-4 text-sm text-red-800">
-          {error || errorMessage(save.error)}
+          {error ? trText(error) : errorMessage(save.error)}
         </p>
       )}
       <div className="mt-5 flex flex-wrap gap-3">
         <button className={buttonClass} disabled={save.isPending}>
           <Save size={16} />
-          {save.isPending ? "Kaydediliyor…" : "Değişiklikleri kaydet"}
+          {save.isPending
+            ? trText("Kaydediliyor…")
+            : trText("Değişiklikleri kaydet")}
         </button>
         <button
           type="button"
@@ -265,11 +273,11 @@ function Editor({
             setError("");
           }}
         >
-          Tüm alanlarda otomatik veriyi kullan
+          {trText("Tüm alanlarda otomatik veriyi kullan")}
         </button>
       </div>
       <p className="mt-2 text-xs text-[#50665d]">
-        Otomatik veriye dönüşü uygulamak için değişiklikleri kaydet.
+        {trText("Otomatik veriye dönüşü uygulamak için değişiklikleri kaydet.")}
       </p>
     </form>
   );
@@ -283,7 +291,7 @@ function CustomMark({
 }) {
   return Object.hasOwn(overrides, field) ? (
     <span className="ml-2 rounded-full bg-[#dcebd8] px-2 py-1 font-sans text-[10px] font-medium text-[#326244]">
-      Düzenlendi
+      {trText("Düzenlendi")}
     </span>
   ) : null;
 }
@@ -302,6 +310,8 @@ function TimelineCard({
   field: "months" | "years";
   overrides: InsightOverrides;
 }) {
+  useLocale();
+  const format = new Intl.NumberFormat(localeTag());
   return (
     <section className="species-panel">
       <header className="species-panel-heading">
@@ -334,9 +344,9 @@ function TimelineCard({
                   width={44}
                   tick={{ fontSize: 10, fill: "#71807e" }}
                   tickFormatter={(value) =>
-                    Intl.NumberFormat("tr", { notation: "compact" }).format(
-                      value,
-                    )
+                    Intl.NumberFormat(localeTag(), {
+                      notation: "compact",
+                    }).format(value)
                   }
                   axisLine={false}
                   tickLine={false}
@@ -347,7 +357,10 @@ function TimelineCard({
                     border: "1px solid #dce5dc",
                     fontSize: 12,
                   }}
-                  formatter={(value) => [format.format(Number(value)), "Kayıt"]}
+                  formatter={(value) => [
+                    format.format(Number(value)),
+                    trText("Kayıt"),
+                  ]}
                 />
                 <Area
                   dataKey="count"
@@ -362,7 +375,7 @@ function TimelineCard({
           </div>
           <details className="species-data-table">
             <summary>
-              Dönem tablosunu göster
+              {trText("Dönem tablosunu göster")}
               <ChevronDown size={14} />
             </summary>
             <div className="max-h-64 overflow-auto">
@@ -370,8 +383,8 @@ function TimelineCard({
                 <caption className="sr-only">{title}</caption>
                 <thead>
                   <tr>
-                    <th>{field === "months" ? "Ay" : "Yıl"}</th>
-                    <th>Kayıt</th>
+                    <th>{field === "months" ? trText("Ay") : trText("Yıl")}</th>
+                    <th>{trText("Kayıt")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -387,7 +400,9 @@ function TimelineCard({
           </details>
         </>
       ) : (
-        <p className="species-empty">Bu dönem için kayıt verisi bulunmuyor.</p>
+        <p className="species-empty">
+          {trText("Bu dönem için kayıt verisi bulunmuyor.")}
+        </p>
       )}
     </section>
   );
@@ -402,6 +417,14 @@ export default function SpeciesInsights({
   authorId: number | null;
   observation?: ReactNode;
 }) {
+  useLocale();
+  const format = new Intl.NumberFormat(localeTag());
+  const monthNames = Array.from({ length: 12 }, (_, month) =>
+    new Intl.DateTimeFormat(localeTag(), {
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(2020, month, 1))),
+  );
   const { user } = useAuth();
   const [editing, setEditing] = useState(false);
   const query = trpc.speciesInsights.get.useQuery(
@@ -439,13 +462,13 @@ export default function SpeciesInsights({
   const overview = (
     <section
       className="species-panel species-overview"
-      aria-label="Tür bilgileri"
+      aria-label={trText("Tür bilgileri")}
     >
       <header className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 font-serif text-2xl">
             <Leaf size={20} strokeWidth={1.6} />
-            Tür hakkında
+            {trText("Tür hakkında")}
           </h2>
           {data?.snapshot?.scientificName && (
             <p className="mt-1 break-words text-sm italic text-[#71807e]">
@@ -460,7 +483,7 @@ export default function SpeciesInsights({
             aria-expanded={editing}
           >
             <Pencil size={14} />
-            <span>Düzenle</span>
+            <span>{trText("Düzenle")}</span>
           </button>
         )}
       </header>
@@ -478,16 +501,16 @@ export default function SpeciesInsights({
         <div className="mt-5 text-sm text-[#50665d]" role="status">
           {query.isError ? (
             <>
-              <p>Tür bilgileri şu anda yüklenemedi.</p>
+              <p>{trText("Tür bilgileri şu anda yüklenemedi.")}</p>
               <button
                 className={`${secondaryButton} mt-3`}
                 onClick={() => void query.refetch()}
               >
-                Tekrar dene
+                {trText("Tekrar dene")}
               </button>
             </>
           ) : (
-            "Tür bilgileri hazırlanıyor…"
+            trText("Tür bilgileri hazırlanıyor…")
           )}
         </div>
       ) : (
@@ -495,12 +518,20 @@ export default function SpeciesInsights({
           {data.status !== "ready" && (
             <p className="mt-5 rounded-xl bg-[#f0f3ea] p-4 text-sm leading-6 text-[#50665d]">
               {data.status === "unknown"
-                ? "Bilimsel tür adı henüz belirlenmemiş. Tür onaylandığında otomatik gözlem bilgileri burada hazırlanır."
+                ? trText(
+                    "Bilimsel tür adı henüz belirlenmemiş. Tür onaylandığında otomatik gözlem bilgileri burada hazırlanır.",
+                  )
                 : data.status === "unmatched"
-                  ? "Bilimsel ad için güvenilir bir tür eşleşmesi bulunamadı. Gönderi sahibi veya admin bilgi ekleyebilir."
+                  ? trText(
+                      "Bilimsel ad için güvenilir bir tür eşleşmesi bulunamadı. Gönderi sahibi veya admin bilgi ekleyebilir.",
+                    )
                   : data.status === "waiting"
-                    ? "Otomatik veriler sırada veya günlük istek bütçesi bekleniyor. Kaydedilmiş bilgiler varsa gösterilmeye devam eder."
-                    : "Veri kaynağına şu anda ulaşılamıyor. Daha sonra otomatik olarak tekrar denenecek."}
+                    ? trText(
+                        "Otomatik veriler sırada veya günlük istek bütçesi bekleniyor. Kaydedilmiş bilgiler varsa gösterilmeye devam eder.",
+                      )
+                    : trText(
+                        "Veri kaynağına şu anda ulaşılamıyor. Daha sonra otomatik olarak tekrar denenecek.",
+                      )}
             </p>
           )}
           <div className="mt-5 space-y-5">
@@ -509,21 +540,24 @@ export default function SpeciesInsights({
                 {field !== "summary" ? (
                   <h3 className="mb-2 flex items-center text-sm font-semibold text-[#315c44]">
                     <BookOpen size={15} className="mr-2" />
-                    {labels[field]}
+                    {trText(labels[field])}
                     <CustomMark overrides={data.overrides} field={field} />
                   </h3>
                 ) : (
                   <CustomMark overrides={data.overrides} field={field} />
                 )}
-                <p className="whitespace-pre-wrap break-words text-sm leading-7 text-[#50665d]">
-                  {fields![field]}
-                </p>
+                <TranslatedContent
+                  kind={`insight-${field}`}
+                  id={postId}
+                  text={fields![field]}
+                  className="whitespace-pre-wrap break-words text-sm leading-7 text-[#50665d]"
+                />
               </div>
             ))}
           </div>
           {data.snapshot?.descriptionSource && (
             <p className="mt-5 border-t border-[#09352e]/10 pt-3 text-[11px] leading-5 text-[#71807e]">
-              Açıklama · Vikipedi katkıda bulunanları ·{" "}
+              {trText("Açıklama · Vikipedi katkıda bulunanları ·")}{" "}
               <a
                 className="underline underline-offset-4"
                 href={data.snapshot.descriptionSource.url}
@@ -551,27 +585,27 @@ export default function SpeciesInsights({
     <>
       <section
         className="species-panel species-distribution"
-        aria-label="Coğrafi gözlem kayıtları"
+        aria-label={trText("Coğrafi gözlem kayıtları")}
       >
         <header className="species-panel-heading">
           <Globe2 size={20} strokeWidth={1.6} />
           <div>
-            <h2 className="font-serif text-2xl">Coğrafi dağılım</h2>
+            <h2 className="font-serif text-2xl">{trText("Coğrafi dağılım")}</h2>
             <p className="mt-1 text-xs text-[#71807e]">
-              En çok kayıt bulunan ülkeler ve bölgeler
+              {trText("En çok kayıt bulunan ülkeler ve bölgeler")}
             </p>
           </div>
         </header>
         <div className="species-metrics">
           <div>
             <p>
-              Gözlem kaydı
+              {trText("Gözlem kaydı")}
               <CustomMark overrides={data.overrides} field="total" />
             </p>
             <strong>{hasTotal ? format.format(fields!.total) : "—"}</strong>
           </div>
           <div>
-            <p>En çok kayıt</p>
+            <p>{trText("En çok kayıt")}</p>
             <strong className="species-region">
               {countries[0]?.name || "—"}
             </strong>
@@ -595,9 +629,9 @@ export default function SpeciesInsights({
                   <XAxis
                     type="number"
                     tickFormatter={(value) =>
-                      Intl.NumberFormat("tr", { notation: "compact" }).format(
-                        value,
-                      )
+                      Intl.NumberFormat(localeTag(), {
+                        notation: "compact",
+                      }).format(value)
                     }
                     tick={{ fontSize: 10, fill: "#71807e" }}
                     axisLine={false}
@@ -626,7 +660,7 @@ export default function SpeciesInsights({
                     }}
                     formatter={(value) => [
                       format.format(Number(value)),
-                      "Kayıt",
+                      trText("Kayıt"),
                     ]}
                     cursor={{ fill: "#edf2e7" }}
                   />
@@ -642,17 +676,17 @@ export default function SpeciesInsights({
             </div>
             <details className="species-data-table">
               <summary>
-                Bölge tablosunu göster
+                {trText("Bölge tablosunu göster")}
                 <ChevronDown size={14} />
               </summary>
               <table>
                 <caption className="sr-only">
-                  Bölgelere göre gözlem kayıtları
+                  {trText("Bölgelere göre gözlem kayıtları")}
                 </caption>
                 <thead>
                   <tr>
-                    <th>Ülke / bölge</th>
-                    <th>Kayıt</th>
+                    <th>{trText("Ülke / bölge")}</th>
+                    <th>{trText("Kayıt")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -667,19 +701,23 @@ export default function SpeciesInsights({
             </details>
           </>
         ) : (
-          <p className="species-empty">Bölgesel kayıt verisi bulunmuyor.</p>
+          <p className="species-empty">
+            {trText("Bölgesel kayıt verisi bulunmuyor.")}
+          </p>
         )}
       </section>
       <TimelineCard
-        title="Aylık gözlem kayıtları"
-        subtitle="Tüm yıllardaki kayıtların aylara göre toplamı"
+        title={trText("Aylık gözlem kayıtları")}
+        subtitle={trText("Tüm yıllardaki kayıtların aylara göre toplamı")}
         rows={months}
         field="months"
         overrides={data.overrides}
       />
       <TimelineCard
-        title="Yıllık gözlem kayıtları"
-        subtitle="En çok kayıt bulunan en fazla 40 yıl, tarih sırasıyla"
+        title={trText("Yıllık gözlem kayıtları")}
+        subtitle={trText(
+          "En çok kayıt bulunan en fazla 40 yıl, tarih sırasıyla",
+        )}
         rows={years}
         field="years"
         overrides={data.overrides}
@@ -689,7 +727,7 @@ export default function SpeciesInsights({
     <div
       className="species-panel h-80 animate-pulse bg-[#eaf0e6]"
       role="status"
-      aria-label="Grafikler hazırlanıyor"
+      aria-label={trText("Grafikler hazırlanıyor")}
     />
   ) : null;
   return (
@@ -701,7 +739,7 @@ export default function SpeciesInsights({
         </div>
         <aside
           className="species-detail-analytics"
-          aria-label="Gözlem istatistikleri"
+          aria-label={trText("Gözlem istatistikleri")}
         >
           {statistics}
         </aside>
