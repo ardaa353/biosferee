@@ -1,3 +1,4 @@
+import FullBackupPanel from "@/components/FullBackupPanel";
 import TranslatedContent from "@/components/TranslatedContent";
 import CommonName from "@/components/CommonName";
 import { t as trText } from "@/lib/i18n";
@@ -135,6 +136,7 @@ export default function AdminPage() {
       )}
       {tab === "data" && user.role === "admin" && (
         <Suspense fallback={<Loading />}>
+          <FullBackupPanel />
           <DataTransferPanel />
         </Suspense>
       )}
@@ -427,3 +429,4 @@ export default function AdminPage() {
     </div>
   );
 }
+

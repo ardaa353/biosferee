@@ -1,3 +1,4 @@
+import { isRestoring, trackActivity } from "./maintenance";
 import { TRPCError } from "@trpc/server";
 import { createHash } from "node:crypto";
 import { asc, eq, lte, sql, like, or } from "drizzle-orm";
@@ -40,8 +41,10 @@ export async function queueCloudImages(tx: Transaction, urls: (string | null | u
 }
 
 async function processBatch() {
+  if (isRestoring()) return;
   await prepareImageCleanup();
   for (let index = 0; index < 12; index++) {
+    if (isRestoring()) break;
     const handled = await getDb().transaction(async tx => {
       const [job] = await tx.select().from(cloudImageDeletions)
         .where(lte(cloudImageDeletions.nextAttemptAt, new Date()))
@@ -77,10 +80,12 @@ async function processBatch() {
 }
 
 export function kickCloudImageCleanup() {
+  if (isRestoring()) return;
   if (running) return running;
+  const done = trackActivity();
   running = processBatch().catch(error => {
     log.error("Cloud image cleanup failed", { error: error instanceof Error ? error.message : String(error) });
-  }).finally(() => { running = undefined; });
+  }).finally(() => { running = undefined; done(); });
   return running;
 }
 
@@ -98,3 +103,4 @@ export function startCloudImageCleanup() {
   const timer = setInterval(kickCloudImageCleanup, 30_000);
   timer.unref();
 }
+

@@ -1,3 +1,4 @@
+import { isRestoring, trackActivity } from "./lib/maintenance";
 import {isVideoUrl} from "../contracts/media";
 import { randomUUID, createHash } from "node:crypto";
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
@@ -53,13 +54,15 @@ async function discardUnfinishedJob(id: string) {
 }
 export function startAbandonedImportCleanup() {
   const timer = setInterval(() => {
+    if (isRestoring()) return;
     if (!cloudinaryConfigured()) return;
+    const done = trackActivity();
     void (async () => {
       await prepareDatasetSchema();
       const jobs = await getDb().select({id: datasetImportJobs.id}).from(datasetImportJobs)
         .where(and(lt(datasetImportJobs.updatedAt, new Date(Date.now() - 2 * 60 * 60 * 1000)), sql`${datasetImportJobs.state} in ('active','cancelled')`)).limit(5);
       for (const job of jobs) await discardUnfinishedJob(job.id);
-    })().catch(error => console.error("Yarım kalan aktarım temizliği:", error instanceof Error ? error.message : "Başarısız"));
+    })().catch(error => console.error("Yarım kalan aktarım temizliği:", error instanceof Error ? error.message : "Başarısız")).finally(done);
   }, 60_000);
   timer.unref();
 }
@@ -194,3 +197,4 @@ export const datasetRouter = createRouter({
     return {ok: true};
   }),
 });
+

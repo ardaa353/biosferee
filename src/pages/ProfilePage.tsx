@@ -1,3 +1,4 @@
+import WorkspaceList from "@/components/WorkspaceList";
 import CommonName from "@/components/CommonName";
 import { t as trText } from "@/lib/i18n";
 import TranslatedContent from "@/components/TranslatedContent";
@@ -35,7 +36,7 @@ export default function ProfilePage() {
   const utils = trpc.useUtils();
   const navigate = useNavigate(); // Yönlendirmeler için eklendi
   const profile = users.data?.find((u) => u.username === username);
-  const [tab, setTab] = useState<"posts" | "collabs" | "species">("posts");
+  const [tab, setTab] = useState<"posts" | "collabs" | "species" | "workspaces">("posts");
   const [editing, setEditing] = useState(false);
   const [bio, setBio] = useState("");
   const [avatar, setAvatar] = useState<UploadedPhoto>();
@@ -291,7 +292,7 @@ export default function ProfilePage() {
       )}
 
       <div className="my-7 flex gap-2 overflow-x-auto border-b border-[#09352e]/15">
-        {(["posts", "collabs", "species"] as const).map((t) => (
+        {(["posts", "collabs", "species", "workspaces"] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -301,12 +302,12 @@ export default function ProfilePage() {
               ? trText("Gönderiler")
               : t === "collabs"
                 ? trText("Ortak çalışmalar")
-                : trText("Tür envanteri")}
+                : t === "species" ? trText("Tür envanteri") : current?.id === profile.id ? "Çalışma Alanlarım" : "Çalışma Alanları"}
           </button>
         ))}
       </div>
 
-      {tab === "species" ? (
+      {tab === "workspaces" ? <WorkspaceList ownerId={profile.id} own={current?.id === profile.id} /> : tab === "species" ? (
         species.length ? (
           <div className="grid gap-3 sm:grid-cols-2">
             {species.map((p) => (
@@ -350,3 +351,4 @@ export default function ProfilePage() {
     </div>
   );
 }
+

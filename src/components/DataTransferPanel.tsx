@@ -57,6 +57,19 @@ export default function DataTransferPanel() {
       uploads.current.clear();
       setNeedsRetry(false);
       const { openDatasetArchive } = await import("@/lib/datasetArchive");
+      const magic = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+      if (magic[0] === 80 && magic[1] === 75) {
+        const {ZipReader, BlobReader} = await import("@zip.js/zip.js");
+        const reader = new ZipReader(new BlobReader(file), {useWebWorkers: false});
+        try {
+          if ((await reader.getEntries()).some(entry => entry.filename === "full-backup.json")) {
+            await archive?.close(); setArchive(null);
+            window.dispatchEvent(new CustomEvent("biosfere-full-backup", {detail: file}));
+            setStatus("Tam site yedeği tanındı. Üstteki tam yedek bölümünden geri yükleyebilirsiniz.");
+            return;
+          }
+        } finally { await reader.close(); }
+      }
       const value = await openDatasetArchive(file);
       setArchive(value);
       setName(file.name);
@@ -534,3 +547,4 @@ export default function DataTransferPanel() {
     </section>
   );
 }
+

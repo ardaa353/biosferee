@@ -1,3 +1,5 @@
+import { registerFullBackup } from "./fullBackup";
+import { isRestoring, trackActivity } from "./lib/maintenance";
 import { startAbandonedImportCleanup } from "./datasetRouter";
 import { startCloudImageCleanup } from "./lib/imageCleanup";
 import { ranks } from "../contracts/taxonomy";
@@ -16,6 +18,12 @@ import { handleClientLog } from "./lib/clientlog";
 import { REQUEST_ID_HEADER, runWithRequestId } from "./lib/requestcontext";
 
 const app = new Hono<{ Bindings: HttpBindings }>();
+app.use("*", async (c, next) => {
+  if (isRestoring()) { c.header("Retry-After", "30"); return c.json({error: "Yedek geri yükleniyor. Birazdan tekrar deneyin."}, 503); }
+  const done = trackActivity();
+  try { await next(); } finally { done(); }
+});
+registerFullBackup(app);
 if (env.isProduction) app.use("*", compress({threshold: 2048, contentTypeFilter: /^(text\/|application\/(json|javascript))/}));
 app.use("*", async (c, next) => {
   await next();
@@ -140,3 +148,4 @@ if (env.isProduction) {
     log.info(`Server running on http://localhost:${port}/`);
   });
 }
+
