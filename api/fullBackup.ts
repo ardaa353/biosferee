@@ -106,7 +106,7 @@ export function registerFullBackup(app: Hono<{Bindings: HttpBindings}>) {
       const names = entries.map(entry => entry.filename);
       if (new Set(names).size !== names.length || entries.reduce((sum, entry) => sum + entry.uncompressedSize, 0) > MAX_BYTES) throw new Error('Arşiv boyutu veya dosya listesi geçersiz.');
       const data = entries.find(entry => entry.filename === 'full-backup.json');
-      if (!data?.getData || data.uncompressedSize > 64 * 1024 * 1024) throw new Error('Tam yedek manifesti bulunamadı veya çok büyük.');
+      if (!data || !('getData' in data) || data.uncompressedSize > 64 * 1024 * 1024) throw new Error('Tam yedek manifesti bulunamadı veya çok büyük.');
       const manifest = manifestSchema.parse(JSON.parse(await data.getData(new TextWriter())));
       if (new Set(manifest.tables.map(table => table.name)).size !== manifest.tables.length) throw new Error('Yinelenen tablolar var.');
       if (!manifest.tables.find(table => table.name === 'users')?.rows.some(row => row.role === 'admin')) throw new Error('Yedekte admin hesabı yok.');
@@ -119,7 +119,7 @@ export function registerFullBackup(app: Hono<{Bindings: HttpBindings}>) {
       const blobs = new Map<string, Blob>();
       for (const media of manifest.media) {
         const entry = entries.find(entry => entry.filename === media.path);
-        if (!entry?.getData) throw new Error('Yedekte eksik medya dosyası var.');
+        if (!entry || !('getData' in entry)) throw new Error('Yedekte eksik medya dosyası var.');
         const blob = await entry.getData(new BlobWriter());
         if (hash(new Uint8Array(await blob.arrayBuffer())) !== media.sha256) throw new Error('Medya doğrulaması başarısız.');
         blobs.set(media.path, blob);
